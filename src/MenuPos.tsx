@@ -379,6 +379,13 @@ export function Pos({ ws, mutate, notify, branchId, initialTableId = "" }: { ws:
       ? prev.map((l) => (l.key === key ? { ...l, qty: l.qty + 1 } : l))
       : [...prev, { key, item, qty: 1, variant, addons: [], note: "", unitPrice: unit }]);
   };
+  const removeOne = (item: MenuItem) => setCart((prev) => {
+    const idx = prev.map((l) => l.item.id).lastIndexOf(item.id);
+    if (idx < 0) return prev;
+    const line = prev[idx]!;
+    if (line.qty <= 1) return prev.filter((_, i) => i !== idx);
+    return prev.map((l, i) => (i === idx ? { ...l, qty: l.qty - 1 } : l));
+  });
   const updateLine = (key: string, patch: Partial<PosLine>) => setCart((prev) => prev.map((l) => {
     if (l.key !== key) return l;
     const next = { ...l, ...patch };
@@ -421,14 +428,49 @@ export function Pos({ ws, mutate, notify, branchId, initialTableId = "" }: { ws:
           ))}
         </div>
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {items.map((item) => (
-            <button key={item.id} type="button" disabled={!!item.soldOut} onClick={() => addItem(item)}
-              className="card p-4 text-left transition hover:border-[var(--accent)] disabled:opacity-50">
-              <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--mint)] text-lg font-extrabold text-[var(--accent-dark)]">{item.name.slice(0, 1)}</span>
-              <span className="mt-2 block text-sm font-bold leading-snug">{item.name}</span>
-              <span className="tnum mt-1 block font-extrabold text-[var(--accent-dark)]">{item.soldOut ? "Sold out" : npr(Math.round(item.pricePaisa * (1 - item.discountPct / 100)))}</span>
-            </button>
-          ))}
+          {items.map((item) => {
+            const inCart = cart.filter((l) => l.item.id === item.id).reduce((sum, l) => sum + l.qty, 0);
+            return (
+            <div key={item.id} role="button" tabIndex={item.soldOut ? -1 : 0} aria-label={`Add ${item.name}`}
+              onClick={() => { if (!item.soldOut) addItem(item); }}
+              onKeyDown={(e) => { if (!item.soldOut && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); addItem(item); } }}
+              className={`card group relative overflow-hidden p-0 text-left transition hover:border-[var(--accent)] hover:shadow-md ${item.soldOut ? "opacity-50" : "cursor-pointer"}`}>
+              <span className="relative block">
+                {item.imageUrl
+                  ? <img src={item.imageUrl} alt={item.name} className="h-28 w-full object-cover" loading="lazy" />
+                  : <span className="flex h-28 w-full items-center justify-center bg-[var(--mint)] text-4xl font-extrabold text-[var(--accent-dark)]">{item.name.slice(0, 1)}</span>}
+
+                {item.soldOut && (
+                  <span className="absolute inset-0 flex items-center justify-center bg-white/60 text-sm font-extrabold text-[var(--danger)]">Sold out</span>
+                )}
+              </span>
+              <span className="block p-3">
+                <span className="block text-sm font-bold leading-snug">{item.name}</span>
+                <span className="mt-1.5 flex items-center justify-between gap-2">
+                  <span className="tnum whitespace-nowrap font-extrabold text-[var(--accent-dark)]">{npr(Math.round(item.pricePaisa * (1 - item.discountPct / 100)))}</span>
+                  {!item.soldOut && (inCart === 0 ? (
+                    <button type="button" aria-label={`Add ${item.name}`} onClick={(e) => { e.stopPropagation(); addItem(item); }}
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-white shadow transition hover:scale-105 active:scale-95">
+                      <Plus size={20} strokeWidth={3} />
+                    </button>
+                  ) : (
+                    <span className="flex shrink-0 items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                      <button type="button" aria-label={`Remove one ${item.name}`} onClick={() => removeOne(item)}
+                        className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--mint)] font-extrabold text-[var(--accent-dark)] transition active:scale-95">
+                        <Minus size={18} strokeWidth={3} />
+                      </button>
+                      <span className="tnum w-7 text-center font-extrabold">{inCart}</span>
+                      <button type="button" aria-label={`Add one more ${item.name}`} onClick={() => addItem(item)}
+                        className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)] text-white shadow transition hover:scale-105 active:scale-95">
+                        <Plus size={20} strokeWidth={3} />
+                      </button>
+                    </span>
+                  ))}
+                </span>
+              </span>
+            </div>
+            );
+          })}
         </div>
         {!items.length && <div className="mt-4"><Empty title="No products to sell yet" hint="Add menu items first, then bill them here." /></div>}
       </div>
