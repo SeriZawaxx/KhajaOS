@@ -317,14 +317,14 @@ export function App() {
           )}
         </header>
 
-        <main className="mx-auto max-w-7xl px-4 pb-28 pt-5 lg:pb-10">
+        <main key={effectiveView} className="view-enter mx-auto max-w-7xl px-4 pb-28 pt-5 lg:pb-10">
           {!ws.restaurant && effectiveView !== "admin" ? (
             <div className="card p-8 text-center">
               <p className="font-bold">No restaurant yet</p>
               <p className="mt-1 text-sm text-[var(--dim)]">Your account is not linked to a restaurant. Ask your owner to add you as staff, or register a new restaurant.</p>
             </div>
           ) : (
-            <Suspense fallback={<div className="py-16 text-center text-[var(--dim)]">Loading…</div>}>
+            <Suspense fallback={<div className="space-y-3 py-6" aria-label="Loading"><div className="skeleton h-10 w-56" /><div className="skeleton h-36 w-full" /><div className="skeleton h-36 w-full" /></div>}>
               {effectiveView === "dashboard" && <Dashboard ws={ws} branchId={branchId} setBranchId={setBranchId} go={setView} />}
               {effectiveView === "pos" && <Pos ws={ws} mutate={mutate} notify={notify} branchId={branchId} initialTableId={posTableId} />}
               {effectiveView === "orders" && <Orders ws={ws} mutate={mutate} notify={notify} branchId={branchId} go={setView} />}
@@ -361,7 +361,7 @@ export function App() {
             const tableLabel = orderTableLabel(ws.tables, o);
             const itemCount = ws.orderItems.filter((i) => i.orderId === o.id).reduce((t, i) => t + i.qty, 0);
             return (
-              <div key={o.id} role="alert" className="rounded-2xl border-2 border-[var(--accent)] bg-white p-4 shadow-2xl">
+              <div key={o.id} role="alert" className="toast-in rounded-2xl border-2 border-[var(--accent)] bg-white p-4 shadow-2xl">
                 <div className="flex items-start justify-between gap-2">
                   <p className="flex items-center gap-2 font-extrabold text-[var(--accent-dark)]">
                     <Bell size={18} className="animate-bounce" /> New order #{o.orderNo}
