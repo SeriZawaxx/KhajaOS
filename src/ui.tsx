@@ -39,9 +39,9 @@ export interface Workspace {
 export type Mutate = (op: string, payload?: Record<string, unknown>) => Promise<{ ok: boolean; id?: string }>;
 
 export const npr = (paisa: number) => `NPR ${Math.round(paisa / 100).toLocaleString("en-IN")}`;
-export const nprExact = (paisa: number) => `NPR ${(paisa / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-export const fmtDate = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
-export const fmtTime = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+export const nprExact = (paisa: number) => `NPR ${(Math.round(paisa) / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+export const fmtDate = (ms: number) => (ms && Number.isFinite(ms) ? new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" }) : "—");
+export const fmtTime = (ms: number) => (ms && Number.isFinite(ms) ? new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" }) : "—");
 export const fmtDateTime = (ms: number) => `${fmtDate(ms)}, ${fmtTime(ms)}`;
 export const titleCase = (v: string) => v.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 // Table QR links may carry the real table id or a friendly ref like "tbl-1" / "T1".

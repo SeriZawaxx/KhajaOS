@@ -495,8 +495,8 @@ export const Actions = {
             ...(s(p, "status") ? { status: s(p, "status") } : {}),
           };
           if (!values.name) throw new Error("Table name is required.");
-          if (s(p, "id")) await db.update(schema.tables).set(values).where(and(eq(schema.tables.id, s(p, "id")), eq(schema.tables.restaurantId, rid)));
-          else await db.insert(schema.tables).values({ ...values, code: await uniqueTableCode(db, rid), receiveOrders: 1 });
+          if (s(p, "id")) { await db.update(schema.tables).set(values).where(and(eq(schema.tables.id, s(p, "id")), eq(schema.tables.restaurantId, rid))); resultId = s(p, "id"); }
+          else { const [tbl] = await db.insert(schema.tables).values({ ...values, code: await uniqueTableCode(db, rid), receiveOrders: 1 }).returning(); resultId = tbl?.id ?? ""; }
           break;
         }
         case "table.regenerateCode": {
@@ -632,8 +632,8 @@ export const Actions = {
           need("inventory");
           const values = { restaurantId: rid, name: s(p, "name"), phone: s(p, "phone"), email: s(p, "email"), address: s(p, "address") };
           if (!values.name) throw new Error("Supplier name is required.");
-          if (s(p, "id")) await db.update(schema.suppliers).set(values).where(and(eq(schema.suppliers.id, s(p, "id")), eq(schema.suppliers.restaurantId, rid)));
-          else await db.insert(schema.suppliers).values(values);
+          if (s(p, "id")) { await db.update(schema.suppliers).set(values).where(and(eq(schema.suppliers.id, s(p, "id")), eq(schema.suppliers.restaurantId, rid))); resultId = s(p, "id"); }
+          else { const [sup] = await db.insert(schema.suppliers).values(values).returning(); resultId = sup?.id ?? ""; }
           break;
         }
         case "supplier.delete": need("inventory"); await db.delete(schema.suppliers).where(and(eq(schema.suppliers.id, s(p, "id")), eq(schema.suppliers.restaurantId, rid))); break;
@@ -864,7 +864,12 @@ export const Actions = {
           ctx.invalidateQueries();
           return { seeded: false, rotatedDemoPasswords: true };
         }
-        return { seeded: false };
+        // Backfill 4-digit codes for tables seeded before codes existed.
+        const codeless = (await db.select().from(schema.tables)).filter((x) => !x.code);
+        for (const tbl of codeless) {
+          await db.update(schema.tables).set({ code: await uniqueTableCode(db, tbl.restaurantId) }).where(eq(schema.tables.id, tbl.id));
+        }
+        return { seeded: false, backfilledTableCodes: codeless.length };
       }
       const planDefs = [
         { name: "Starter", pricePaisa: 149900, trialDays: 14, branchLimit: 1, sort: 0, features: ["1 branch", "Digital menu", "QR ordering", "Basic order management"] },

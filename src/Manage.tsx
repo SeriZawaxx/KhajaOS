@@ -323,7 +323,7 @@ export function Reports({ ws, branchId }: { ws: Workspace; branchId: string }) {
   const [range, setRange] = useState(30);
   const from = startOfDay() - (range - 1) * 86400000;
   const orders = ws.orders.filter((o) => o.createdAt >= from && (!branchId || o.branchId === branchId) && o.status !== "cancelled");
-  const completed = orders.filter((o) => o.status === "completed");
+  const completed = orders.filter((o) => o.status === "completed" || o.status === "served" || o.paidPaisa >= o.total);
   const revenue = completed.reduce((t, o) => t + o.total, 0);
   const taxTotal = completed.reduce((t, o) => t + o.tax, 0);
   const serviceTotal = completed.reduce((t, o) => t + o.serviceCharge, 0);
@@ -358,12 +358,13 @@ export function Reports({ ws, branchId }: { ws: Workspace; branchId: string }) {
   }, [ws.items, ws.categories, ws.orderItems, completed]);
   const byPayment = useMemo(() => {
     const map = new Map<string, { count: number; amount: number }>();
-    for (const p of ws.payments.filter((x) => x.createdAt >= from)) {
+    const branchOrderIds = branchId ? new Set(ws.orders.filter((o) => o.branchId === branchId).map((o) => o.id)) : null;
+    for (const p of ws.payments.filter((x) => x.createdAt >= from && (!branchOrderIds || branchOrderIds.has(x.orderId)))) {
       const cur = map.get(p.method) ?? { count: 0, amount: 0 };
       cur.count++; cur.amount += p.amountPaisa; map.set(p.method, cur);
     }
     return [...map.entries()].map(([name, v]) => ({ name, ...v })).sort((a, b) => b.amount - a.amount);
-  }, [ws.payments, from]);
+  }, [ws.payments, from, branchId, ws.orders]);
   const byBranch = ws.branches.map((b) => {
     const rows = completed.filter((o) => o.branchId === b.id);
     return { name: b.name, orders: rows.length, revenue: rows.reduce((t, o) => t + o.total, 0) };
@@ -375,8 +376,8 @@ export function Reports({ ws, branchId }: { ws: Workspace; branchId: string }) {
   const purchasesTotal = ws.purchases.filter((p) => p.createdAt >= from).reduce((t, p) => t + p.totalPaisa, 0);
   const valuation = ws.ingredients.reduce((t, i) => t + i.stockQty * i.costPaisa, 0);
   const now = new Date();
-  const monthRevenue = ws.orders.filter((o) => o.status === "completed" && new Date(o.createdAt).getMonth() === now.getMonth() && new Date(o.createdAt).getFullYear() === now.getFullYear()).reduce((t, o) => t + o.total, 0);
-  const yearRevenue = ws.orders.filter((o) => o.status === "completed" && new Date(o.createdAt).getFullYear() === now.getFullYear()).reduce((t, o) => t + o.total, 0);
+  const monthRevenue = ws.orders.filter((o) => (o.status === "completed" || o.status === "served" || o.paidPaisa >= o.total) && new Date(o.createdAt).getMonth() === now.getMonth() && new Date(o.createdAt).getFullYear() === now.getFullYear()).reduce((t, o) => t + o.total, 0);
+  const yearRevenue = ws.orders.filter((o) => (o.status === "completed" || o.status === "served" || o.paidPaisa >= o.total) && new Date(o.createdAt).getFullYear() === now.getFullYear()).reduce((t, o) => t + o.total, 0);
 
   const table = (title: string, head: string[], rows: (string | number)[][], file: string) => (
     <section className="card overflow-hidden">

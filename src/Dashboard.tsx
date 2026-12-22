@@ -12,7 +12,7 @@ export function Dashboard({ ws, branchId, setBranchId, go }: {
   const orders = useMemo(() => ws.orders.filter((o) => !branchId || o.branchId === branchId), [ws.orders, branchId]);
   const from = startOfDay() - (range - 1) * 86400000;
   const inRange = orders.filter((o) => o.createdAt >= from && o.status !== "cancelled");
-  const completed = inRange.filter((o) => o.status === "completed");
+  const completed = inRange.filter((o) => o.status === "completed" || o.status === "served" || o.paidPaisa >= o.total);
   const revenue = completed.reduce((t, o) => t + o.total, 0);
   const pending = orders.filter((o) => ["new", "accepted", "preparing", "ready"].includes(o.status));
   const lowStock = ws.ingredients.filter((i) => i.stockQty <= i.threshold);
@@ -26,7 +26,7 @@ export function Dashboard({ ws, branchId, setBranchId, go }: {
       const dayOrders = orders.filter((o) => dayKey(o.createdAt) === key && o.status !== "cancelled");
       return {
         label: new Date(dayStart).toLocaleDateString("en-GB", { day: "numeric", month: "short" }),
-        revenue: Math.round(dayOrders.filter((o) => o.status === "completed").reduce((t, o) => t + o.total, 0) / 100),
+        revenue: Math.round(dayOrders.filter((o) => o.status === "completed" || o.status === "served" || o.paidPaisa >= o.total).reduce((t, o) => t + o.total, 0) / 100),
         orders: dayOrders.length,
       };
     });
@@ -45,11 +45,12 @@ export function Dashboard({ ws, branchId, setBranchId, go }: {
 
   const payBreakdown = useMemo(() => {
     const map = new Map<string, number>();
-    for (const p of ws.payments.filter((x) => x.createdAt >= from)) {
+    const branchOrderIds = branchId ? new Set(orders.map((o) => o.id)) : null;
+    for (const p of ws.payments.filter((x) => x.createdAt >= from && (!branchOrderIds || branchOrderIds.has(x.orderId)))) {
       map.set(p.method, (map.get(p.method) ?? 0) + p.amountPaisa);
     }
     return [...map.entries()].map(([name, value]) => ({ name, value: Math.round(value / 100) })).sort((a, b) => b.value - a.value);
-  }, [ws.payments, from]);
+  }, [ws.payments, from, branchId, orders]);
 
   const stats = [
     { icon: Wallet, label: range === 1 ? "Today's revenue" : `Revenue (${range} days)`, value: npr(revenue) },

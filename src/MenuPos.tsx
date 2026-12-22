@@ -18,6 +18,7 @@ export function MenuManager({ ws, mutate, notify, token }: { ws: Workspace; muta
   const [catForm, setCatForm] = useState<{ id: string; name: string; nameNe: string; sort: number } | null>(null);
   const [itemForm, setItemForm] = useState<Record<string, string> | null>(null);
   const [error, setError] = useState("");
+  const [search, setSearch] = useState("");
   const run = async (op: string, payload: Record<string, unknown>, msg: string) => {
     try { await mutate(op, payload); notify(msg); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : "Something went wrong."); }
@@ -59,7 +60,8 @@ export function MenuManager({ ws, mutate, notify, token }: { ws: Workspace; muta
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn btn-primary" onClick={() => openItem()} disabled={!ws.categories.length}><Plus size={16} /> Add menu item</button>
         <button type="button" className="btn btn-ghost" onClick={() => setCatForm({ id: "", name: "", nameNe: "", sort: ws.categories.length })}><Plus size={16} /> Add category</button>
-        <span className="ml-auto self-center text-sm text-[var(--dim)]">Public menu code: <strong className="text-[var(--accent-dark)]">{ws.restaurant?.slug}</strong></span>
+        <label className="relative ml-auto"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" /><input aria-label="Search menu items" placeholder="Search items…" className="inp w-52 py-2 pl-9" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
+        <span className="self-center text-sm text-[var(--dim)]">Public menu code: <strong className="text-[var(--accent-dark)]">{ws.restaurant?.slug}</strong></span>
       </div>
       {!ws.categories.length && <Empty title="No categories yet" hint="Create categories like Mains, Momo & Snacks and Drinks, then add items with Nepali and English names." />}
       {ws.categories.map((cat) => (
@@ -72,7 +74,7 @@ export function MenuManager({ ws, mutate, notify, token }: { ws: Workspace; muta
             </div>
           </div>
           <div className="mt-3 divide-y divide-[var(--border)]">
-            {ws.items.filter((i) => i.categoryId === cat.id).map((item) => (
+            {ws.items.filter((i) => i.categoryId === cat.id && (!search.trim() || `${i.name} ${i.nameNe}`.toLowerCase().includes(search.trim().toLowerCase()))).map((item) => (
               <div key={item.id} className="flex flex-wrap items-center gap-3 py-3">
                 {item.imageUrl
                   ? <img src={item.imageUrl} alt={item.name} className="h-12 w-12 rounded-xl object-cover" />
@@ -396,7 +398,7 @@ export function Pos({ ws, mutate, notify, branchId, initialTableId = "" }: { ws:
         <div className="mt-3 flex items-center gap-2 text-sm">
           <label htmlFor="split-count" className="font-medium text-[var(--dim)]">Split bill between</label>
           <input id="split-count" aria-label="Split bill count" type="number" min="1" max="20" className="inp w-20 py-1.5" value={split} onChange={(e) => setSplit(Math.max(1, parseInt(e.target.value || "1", 10)))} />
-          <span className="tnum font-bold">{npr(Math.round(total / split))} each</span>
+          <span className="tnum font-bold">{nprExact(Math.round(total / split))} each</span>
         </div>
         {error && <p role="alert" className="mt-3 text-sm font-medium text-[var(--danger)]">{error}</p>}
         <button type="button" className="btn btn-ghost mt-4 w-full" onClick={() => place("")}>Send to kitchen (pay later)</button>
