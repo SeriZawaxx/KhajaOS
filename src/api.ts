@@ -1,7 +1,7 @@
-// Typed RPC client for the Netlify Function backend (/.netlify/functions/api).
+// Typed RPC client for the API backend (/api on Vercel or Netlify).
 type AnyArgs = Record<string, unknown>;
 async function call(action: string, args: AnyArgs): Promise<unknown> {
-  const res = await fetch("/.netlify/functions/api", {
+  const res = await fetch("/api", {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ action, args }),

@@ -11,5 +11,5 @@
     "forceConsistentCasingInFileNames": true,
     "types": ["node", "vite/client"]
   },
-  "include": ["src", "server", "netlify", "vite.config.ts"]
+  "include": ["src", "server", "netlify", "api", "vite.config.ts"]
 }
