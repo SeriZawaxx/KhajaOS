@@ -15,7 +15,7 @@ interface MenuData {
 
 
 
-export function Customer({ slug, tableId: scannedTableId = "", branchId: scannedBranchId = "", orderType = "", onBack }: { slug: string; tableId?: string; branchId?: string; orderType?: string; onBack: () => void }) {
+export function Customer({ slug, tableId: scannedTableId = "", branchId: scannedBranchId = "", orderType = "", fromQr = false, onBack }: { slug: string; tableId?: string; branchId?: string; orderType?: string; fromQr?: boolean; onBack: () => void }) {
   const menu = useQuery({ queryKey: ["customer-menu", slug], queryFn: async () => (await api.customerMenu({ slug })) as MenuData });
   const [search, setSearch] = useState("");
   const [cat, setCat] = useState("all");
@@ -98,7 +98,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
     <div className="mx-auto max-w-md p-6 pt-16 text-center">
       <p className="font-bold">This menu is not available</p>
       <p className="mt-1 text-sm text-[var(--dim)]">{menu.error instanceof Error ? menu.error.message : "Check the menu code and try again."}</p>
-      <button type="button" onClick={onBack} className="btn btn-primary mt-5">Back to KhajaOS</button>
+      {!fromQr && <button type="button" onClick={onBack} className="btn btn-primary mt-5">Back to KhajaOS</button>}
     </div>
   );
 
@@ -107,7 +107,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
   return (
     <div className="mx-auto min-h-screen max-w-2xl pb-28">
       <header className="rounded-b-[32px] bg-gradient-to-br from-[var(--accent)] to-[var(--accent-dark)] px-4 pb-10 pt-safe text-white shadow-lg">
-        <button type="button" onClick={onBack} className="mt-3 flex items-center gap-1 text-sm font-medium text-emerald-100"><ArrowLeft size={16} /> KhajaOS</button>
+        {!fromQr && <button type="button" onClick={onBack} className="mt-3 flex items-center gap-1 text-sm font-medium text-emerald-100"><ArrowLeft size={16} /> KhajaOS</button>}
         {placed && tracked && (
           <section className="mt-3 rounded-3xl bg-white p-4 text-[var(--text)] shadow-xl" aria-label="Order tracking">
             <div className="flex items-center gap-2">

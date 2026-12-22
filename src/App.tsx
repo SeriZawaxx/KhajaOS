@@ -58,6 +58,7 @@ export function App() {
   const [view, setView] = useState("dashboard");
   const [branchId, setBranchId] = useState("");
   const [posTableId, setPosTableId] = useState("");
+  const [fromQr] = useState(() => { try { const p = new URLSearchParams(window.location.search); return !!(p.get("menu") ?? p.get("khaja_menu")); } catch { return false; } });
   const [customer, setCustomer] = useState<{ slug: string; tableId: string; branchId: string; orderType: string }>(() => {
     try {
       const params = new URLSearchParams(window.location.search);
@@ -261,7 +262,7 @@ export function App() {
     },
   });
 
-  if (customer.slug) return <><Suspense fallback={<div className="flex min-h-screen items-center justify-center text-[var(--dim)]">Loading menu…</div>}><Customer slug={customer.slug} tableId={customer.tableId} branchId={customer.branchId} orderType={customer.orderType} onBack={() => setCustomer({ slug: "", tableId: "", branchId: "", orderType: "" })} /></Suspense><Notice text={notice} /></>;
+  if (customer.slug) return <><Suspense fallback={<div className="flex min-h-screen items-center justify-center text-[var(--dim)]">Loading menu…</div>}><Customer slug={customer.slug} tableId={customer.tableId} branchId={customer.branchId} orderType={customer.orderType} fromQr={fromQr} onBack={() => setCustomer({ slug: "", tableId: "", branchId: "", orderType: "" })} /></Suspense><Notice text={notice} /></>;
 
   if (!token) {
     return (
