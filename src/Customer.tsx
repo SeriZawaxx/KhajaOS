@@ -64,7 +64,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
     });
     setCustomizing(null);
   };
-  const orderingClosed = data.restaurant.orderingOpen === 0;
+  const orderingClosed = data?.restaurant.orderingOpen === 0;
   const orderingPaused = orderingClosed || (!!scannedTable && !scannedTable.receiveOrders);
   const placeOrder = async () => {
     setError("");
