@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { Download, Minus, Pencil, Plus, Printer, Search, Trash2 } from "lucide-react";
 const fileToBase64 = (file: File) => new Promise<{ dataBase64: string; mimeType: string }>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve({ dataBase64: String(r.result).split(",")[1] ?? "", mimeType: file.type }); r.onerror = reject; r.readAsDataURL(file); });
@@ -14,11 +14,106 @@ const linesToVariants = (text: string): Variant[] => text.split("\n").map((l) =>
 }).filter((v) => v.name);
 const variantsToLines = (vs: Variant[]) => vs.map((v) => `${v.name} | ${v.pricePaisa / 100}`).join("\n");
 
+function ImageCropper({ src, onCancel, onDone }: { src: string; onCancel: () => void; onDone: (dataUrl: string) => void }) {
+  const [aspect, setAspect] = useState(1);
+  const [zoom, setZoom] = useState(1);
+  const [offset, setOffset] = useState({ x: 0, y: 0 });
+  const [imgSize, setImgSize] = useState({ w: 0, h: 0 });
+  const drag = useRef<{ startX: number; startY: number; ox: number; oy: number } | null>(null);
+  const frameW = 320;
+  const frameH = Math.round(frameW / aspect);
+  const baseScale = imgSize.w ? Math.max(frameW / imgSize.w, frameH / imgSize.h) : 1;
+  const scale = baseScale * zoom;
+  const dispW = imgSize.w * scale;
+  const dispH = imgSize.h * scale;
+  const clamp = (x: number, y: number) => ({
+    x: Math.min(0, Math.max(frameW - dispW, x)),
+    y: Math.min(0, Math.max(frameH - dispH, y)),
+  });
+  const pos = imgSize.w ? clamp(offset.x, offset.y) : { x: 0, y: 0 };
+
+  const apply = () => {
+    const img = new Image();
+    img.onload = () => {
+      const outW = 800;
+      const outH = Math.round(outW / aspect);
+      const canvas = document.createElement("canvas");
+      canvas.width = outW; canvas.height = outH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return;
+      const sx = -pos.x / scale;
+      const sy = -pos.y / scale;
+      const sw = frameW / scale;
+      const sh = frameH / scale;
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
+      onDone(canvas.toDataURL("image/jpeg", 0.88));
+    };
+    img.src = src;
+  };
+
+  return (
+    <Modal title="✂️ Crop photo" onClose={onCancel}>
+      <div className="space-y-4">
+        <div className="flex gap-2">
+          {[[1, "Square 1:1"], [4 / 3, "4:3"], [16 / 9, "Wide 16:9"]].map(([v, label]) => (
+            <button key={label as string} type="button" onClick={() => { setAspect(v as number); setOffset({ x: 0, y: 0 }); }}
+              className={`flex-1 rounded-xl border px-3 py-2 text-sm font-bold ${aspect === v ? "border-[var(--accent)] bg-[var(--mint)] text-[var(--accent-dark)]" : "border-[var(--border)] text-[var(--dim)]"}`}>
+              {label as string}
+            </button>
+          ))}
+        </div>
+        <div
+          className="relative mx-auto touch-none select-none overflow-hidden rounded-2xl bg-black/85"
+          style={{ width: frameW, height: frameH, maxWidth: "100%", cursor: "grab" }}
+          onPointerDown={(e) => { drag.current = { startX: e.clientX, startY: e.clientY, ox: pos.x, oy: pos.y }; (e.target as HTMLElement).setPointerCapture(e.pointerId); }}
+          onPointerMove={(e) => { if (drag.current) setOffset(clamp(drag.current.ox + e.clientX - drag.current.startX, drag.current.oy + e.clientY - drag.current.startY)); }}
+          onPointerUp={() => { drag.current = null; }}
+        >
+          <img
+            src={src} alt="Crop preview" draggable={false}
+            onLoad={(e) => {
+              const el = e.currentTarget;
+              const w = el.naturalWidth, h = el.naturalHeight;
+              setImgSize({ w, h });
+              const s = Math.max(frameW / w, frameH / h);
+              setOffset({ x: (frameW - w * s) / 2, y: (frameH - h * s) / 2 });
+            }}
+            style={{
+              position: "absolute", width: dispW || "100%", height: dispH || "auto",
+              left: pos.x,
+              top: pos.y,
+              maxWidth: "none",
+            }}
+          />
+          <div className="pointer-events-none absolute inset-0 rounded-2xl ring-2 ring-inset ring-white/70" />
+          <div className="pointer-events-none absolute inset-y-0 left-1/3 w-px bg-white/40" />
+          <div className="pointer-events-none absolute inset-y-0 left-2/3 w-px bg-white/40" />
+          <div className="pointer-events-none absolute inset-x-0 top-1/3 h-px bg-white/40" />
+          <div className="pointer-events-none absolute inset-x-0 top-2/3 h-px bg-white/40" />
+        </div>
+        <p className="text-center text-xs text-[var(--dim)]">Drag the photo to position it inside the frame.</p>
+        <div className="flex items-center gap-3">
+          <span className="text-sm font-bold">Zoom</span>
+          <input aria-label="Crop zoom" type="range" min="1" max="3" step="0.01" className="flex-1 accent-[var(--accent)]"
+            value={zoom} onChange={(e) => setZoom(parseFloat(e.target.value))} />
+          <span className="tnum w-12 text-sm text-[var(--dim)]">{zoom.toFixed(2)}×</span>
+        </div>
+        <div className="flex gap-2">
+          <button type="button" className="btn btn-ghost flex-1 py-3" onClick={onCancel}>Cancel</button>
+          <button type="button" className="btn btn-primary flex-1 py-3" onClick={apply}>✓ Use cropped photo</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+
 export function MenuManager({ ws, mutate, notify, token }: { ws: Workspace; mutate: Mutate; notify: (m: string) => void; token: string }) {
   const [catForm, setCatForm] = useState<{ id: string; name: string; nameNe: string; sort: number } | null>(null);
   const [itemForm, setItemForm] = useState<Record<string, string> | null>(null);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
+  const [cropping, setCropping] = useState<string | null>(null);
   const run = async (op: string, payload: Record<string, unknown>, msg: string) => {
     try { await mutate(op, payload); notify(msg); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : "Something went wrong."); }
@@ -48,10 +143,15 @@ export function MenuManager({ ws, mutate, notify, token }: { ws: Workspace; muta
     setItemForm(null);
   };
   const upload = async (file: File) => {
-    const { dataBase64, mimeType } = await fileToBase64(file);
-    const res = await api.uploadImage({ token, dataBase64, mimeType }) as { url: string };
+    const url = URL.createObjectURL(file);
+    setCropping(url);
+  };
+  const uploadCropped = async (dataUrl: string) => {
+    const dataBase64 = dataUrl.split(",")[1] ?? "";
+    const res = await api.uploadImage({ token, dataBase64, mimeType: "image/jpeg" }) as { url: string };
     setItemForm((f) => (f ? { ...f, imageUrl: res.url } : f));
-    notify("Photo uploaded.");
+    setCropping(null);
+    notify("Photo cropped and uploaded.");
   };
 
   return (
@@ -139,7 +239,12 @@ export function MenuManager({ ws, mutate, notify, token }: { ws: Workspace; muta
               <input aria-label="Upload item photo" type="file" accept="image/*" className="inp" onChange={(e) => { const f = e.target.files?.[0]; if (f) void upload(f); }} />
             </Field>
             <Field label="Sort order"><input aria-label="Item sort order" type="number" className="inp" value={itemForm.sort} onChange={(e) => setItemForm({ ...itemForm, sort: e.target.value })} /></Field>
-            {itemForm.imageUrl && <img src={itemForm.imageUrl} alt="Item preview" className="h-24 w-24 rounded-xl object-cover" />}
+            {itemForm.imageUrl && (
+              <div className="flex items-start gap-3">
+                <img src={itemForm.imageUrl} alt="Item preview" className="h-24 w-24 rounded-xl object-cover" />
+                <button type="button" className="btn btn-ghost px-3 py-1.5 text-[13px]" onClick={() => setCropping(itemForm.imageUrl ?? null)}>✂️ Crop</button>
+              </div>
+            )}
             <div className="flex items-center gap-5">
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" aria-label="Available" checked={itemForm.available === "1"} onChange={(e) => setItemForm({ ...itemForm, available: e.target.checked ? "1" : "0" })} /> Available</label>
               <label className="flex items-center gap-2 text-sm"><input type="checkbox" aria-label="Sold out" checked={itemForm.soldOut === "1"} onChange={(e) => setItemForm({ ...itemForm, soldOut: e.target.checked ? "1" : "0" })} /> Sold out</label>
@@ -148,6 +253,7 @@ export function MenuManager({ ws, mutate, notify, token }: { ws: Workspace; muta
           <button type="button" className="btn btn-primary mt-5 w-full" onClick={saveItem}>Save item</button>
         </Modal>
       )}
+      {cropping && <ImageCropper src={cropping} onCancel={() => setCropping(null)} onDone={(d) => void uploadCropped(d)} />}
     </div>
   );
 }
