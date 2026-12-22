@@ -119,7 +119,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
 
   return (
     <div className="mx-auto min-h-screen max-w-2xl bg-[var(--bg)] pb-28">
-      <header className="-mt-px rounded-b-[32px] bg-gradient-to-br from-[var(--accent)] to-[var(--accent-dark)] px-4 pb-10 pt-safe text-white shadow-lg">
+      <header className="-mt-px rounded-b-[32px] bg-gradient-to-b from-[var(--accent)] to-[var(--accent-dark)] px-4 pb-10 pt-safe text-white shadow-lg">
         {!fromQr && <button type="button" onClick={onBack} className="mt-3 flex items-center gap-1 text-sm font-medium text-emerald-100"><ArrowLeft size={16} /> KhajaOS</button>}
         {placed && tracked && (
           <section className="mt-3 rounded-3xl bg-white p-4 text-[var(--text)] shadow-xl" aria-label="Order tracking">
