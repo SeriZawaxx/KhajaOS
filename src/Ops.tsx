@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { Armchair, ArrowRightLeft, Bell, BellOff, ChefHat, Copy, Download, KeyRound, Merge, Pencil, Plus, Printer, QrCode, RefreshCw, Search, Trash2 } from "lucide-react";
+import { Armchair, ArrowRightLeft, Banknote, Bell, BellOff, CheckCircle2, ChefHat, Copy, CreditCard, Download, Eye, KeyRound, Merge, Pencil, Plus, Printer, QrCode, Receipt, RefreshCw, Search, Trash2, X } from "lucide-react";
 import {
   Empty, Field, Modal, ORDER_STATUSES, StatusChip, fmtDateTime, npr, nprExact, orderTableLabel, titleCase,
   type Mutate, type Order, type Workspace,
@@ -14,6 +14,23 @@ function useRun(mutate: Mutate, notify: (m: string) => void, setError: (m: strin
     catch (e) { setError(e instanceof Error ? e.message : "Something went wrong."); }
   };
 }
+
+export const ordLabel = (orderNo: number) => `#ORD-${String(orderNo).padStart(3, "0")}`;
+export const rs = (paisa: number) => `Rs${(Math.round(paisa) / 100).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+function printDoc(title: string, bodyHtml: string) {
+  const w = window.open("", "_blank", "width=420,height=640");
+  if (!w) return;
+  w.document.write(`<!doctype html><html><head><title>${title}</title><style>
+    body{font-family:ui-monospace,Menlo,monospace;margin:16px;color:#111;font-size:13px}
+    h1{font-size:18px;text-align:center;margin:0 0 4px}.c{text-align:center}.r{text-align:right}
+    table{width:100%;border-collapse:collapse;margin:10px 0}td,th{padding:4px 2px;text-align:left}
+    .tot{border-top:1px dashed #111;padding-top:8px;font-size:16px;font-weight:700;display:flex;justify-content:space-between}
+    .muted{color:#555;font-size:11px}
+  </style></head><body>${bodyHtml}<script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.close();
+}
+
 export const activeOrders = (ws: Workspace) => ws.orders.filter((o) => !["completed", "cancelled"].includes(o.status));
 
 export function OrderDetail({ ws, order, run, onClose }: { ws: Workspace; order: Order; run: Run; onClose: () => void }) {
@@ -22,77 +39,160 @@ export function OrderDetail({ ws, order, run, onClose }: { ws: Workspace; order:
   const [payAmount, setPayAmount] = useState(String(Math.max(0, (order.total - order.paidPaisa) / 100)));
   const [method, setMethod] = useState("Cash");
   const [cancelReason, setCancelReason] = useState("");
-  const table = ws.tables.find((t) => t.id === order.tableId);
+  const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const tableLabel = order.tableId ? orderTableLabel(ws.tables, order) : titleCase(order.type);
+  const balance = Math.max(0, order.total - order.paidPaisa);
+  const paid = balance === 0 && order.status !== "cancelled";
+  const lastMethod = payments[payments.length - 1]?.method ?? "";
+  const menuById = new Map(ws.items.map((i) => [i.id, i]));
+
+  const printBill = () => {
+    const rows = items.map((i) => `<tr><td>${i.name}${i.variant ? ` (${i.variant})` : ""}${i.addons.length ? `<br><span class="muted">+ ${i.addons.map((a) => a.name).join(", ")}</span>` : ""}</td><td>${i.qty}</td><td class="r">${(i.unitPrice / 100).toFixed(2)}</td><td class="r">${((i.unitPrice * i.qty) / 100).toFixed(2)}</td></tr>`).join("");
+    printDoc(`Receipt ${ordLabel(order.orderNo)}`, `
+      <h1>${ws.restaurant?.name ?? "KhajaOS"}</h1>
+      <p class="c muted">Order ${ordLabel(order.orderNo)} · ${fmtDateTime(order.createdAt)}<br><strong>Table:</strong> ${tableLabel}</p>
+      <table><tr><th>Item</th><th>Qty</th><th class="r">Price</th><th class="r">Amount</th></tr>${rows}</table>
+      ${order.discount ? `<p>Discount <span style="float:right">−${rs(order.discount)}</span></p>` : ""}
+      ${order.serviceCharge ? `<p>Service charge <span style="float:right">${rs(order.serviceCharge)}</span></p>` : ""}
+      <p>VAT <span style="float:right">${rs(order.tax)}</span></p>
+      <div class="tot"><span>TOTAL</span><span>${rs(order.total)}</span></div>
+      <p class="c" style="margin-top:14px"><strong>${paid ? "PAID" : "SCAN TO PAY"}</strong><br>${rs(balance || order.total)}</p>
+      <p class="c muted">Open your payment app (eSewa / Khalti / FonePay / banking) and scan the restaurant QR. Thank you for dining with us!</p>`);
+  };
+  const printKot = () => {
+    const rows = items.map((i) => `<tr><td><strong>${i.qty} × ${i.name}</strong>${i.variant ? ` (${i.variant})` : ""}${i.addons.length ? `<br><span class="muted">+ ${i.addons.map((a) => a.name).join(", ")}</span>` : ""}${i.note ? `<br><span class="muted">“${i.note}”</span>` : ""}</td><td class="r">${i.station}</td></tr>`).join("");
+    printDoc(`KOT ${ordLabel(order.orderNo)}`, `
+      <h1>KOT / BOT</h1>
+      <p class="c muted">Order ${ordLabel(order.orderNo)} · ${fmtDateTime(order.createdAt)}<br><strong>${tableLabel}</strong> · ${titleCase(order.type)}${order.customerName ? ` · ${order.customerName}` : ""}</p>
+      <table>${rows}</table>`);
+  };
+
   return (
-    <Modal title={`Order #${order.orderNo}`} onClose={onClose} wide>
-      <div className="flex flex-wrap items-center gap-2 text-sm">
-        <StatusChip status={order.status} />
-        <span className="chip bg-[var(--mint)] text-[var(--accent-dark)]">{titleCase(order.type)}</span>
-        <span className="chip bg-[var(--bg)] text-[var(--dim)]">{order.source === "qr" ? "QR order" : "POS order"}</span>
-        {(table || order.tableId) && <span className="chip bg-[var(--bg)] text-[var(--dim)]">{orderTableLabel(ws.tables, order)}</span>}
-        <span className="text-[var(--dim)]">{fmtDateTime(order.createdAt)}</span>
-      </div>
-      {(order.customerName || order.note) && <p className="mt-2 text-sm text-[var(--dim)]">{order.customerName}{order.customerPhone ? ` · ${order.customerPhone}` : ""}{order.note ? ` · ${order.note}` : ""}</p>}
-      {order.cancelReason && <p className="mt-2 text-sm font-medium text-[var(--danger)]">Cancelled: {order.cancelReason}</p>}
-      <div className="mt-4 divide-y divide-[var(--border)]">
-        {items.map((i) => (
-          <div key={i.id} className="flex items-center justify-between py-2.5 text-sm">
-            <span><strong>{i.qty} × {i.name}</strong>{i.variant ? ` (${i.variant})` : ""}
-              {i.addons.length > 0 && <span className="block text-xs text-[var(--dim)]">+ {i.addons.map((a) => a.name).join(", ")}</span>}
-              {i.note && <span className="block text-xs text-[var(--dim)]">“{i.note}”</span>}
-            </span>
-            <span className="flex items-center gap-2"><span className="text-xs text-[var(--dim)]">{i.station} · {titleCase(i.status)}</span><span className="tnum font-semibold">{npr(i.unitPrice * i.qty)}</span></span>
-          </div>
-        ))}
-      </div>
-      <dl className="mt-3 space-y-1 rounded-xl bg-[var(--bg)] p-4 text-sm">
-        <div className="flex justify-between"><dt>Subtotal</dt><dd className="tnum">{nprExact(order.subtotal)}</dd></div>
-        {order.discount > 0 && <div className="flex justify-between"><dt>Discount</dt><dd className="tnum">−{nprExact(order.discount)}</dd></div>}
-        {order.serviceCharge > 0 && <div className="flex justify-between"><dt>Service charge</dt><dd className="tnum">{nprExact(order.serviceCharge)}</dd></div>}
-        <div className="flex justify-between"><dt>VAT</dt><dd className="tnum">{nprExact(order.tax)}</dd></div>
-        <div className="flex justify-between font-extrabold"><dt>Total</dt><dd className="tnum">{nprExact(order.total)}</dd></div>
-        <div className="flex justify-between"><dt>Paid</dt><dd className="tnum">{nprExact(order.paidPaisa)}</dd></div>
-        <div className="flex justify-between font-bold text-[var(--accent-dark)]"><dt>Balance due</dt><dd className="tnum">{nprExact(Math.max(0, order.total - order.paidPaisa))}</dd></div>
-      </dl>
-      {payments.length > 0 && (
-        <ul className="mt-3 space-y-1 text-sm">
-          {payments.map((p) => <li key={p.id} className="flex justify-between"><span>{p.method} · {p.receivedBy}</span><span className="tnum font-semibold">{npr(p.amountPaisa)}</span></li>)}
-        </ul>
-      )}
-      {order.status !== "cancelled" && order.status !== "completed" && (
-        <>
-          <div className="mt-4 grid gap-2 sm:grid-cols-2">
-            <Field label="Order status">
-              <select aria-label="Order status" className="inp" value={order.status} onChange={(e) => run("order.status", { id: order.id, status: e.target.value }, "Status updated.")}>
-                {ORDER_STATUSES.filter((st) => st !== "cancelled").map((st) => <option key={st} value={st}>{titleCase(st)}</option>)}
-              </select>
-            </Field>
-            <Field label="Assign waiter">
-              <select aria-label="Assign waiter" className="inp" value={order.waiterId} onChange={(e) => run("order.assign", { id: order.id, waiterId: e.target.value, tableId: order.tableId }, "Waiter assigned.")}>
-                <option value="">Unassigned</option>
-                {ws.members.filter((m) => ["waiter", "manager", "owner"].includes(m.role)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
-            </Field>
-          </div>
-          <div className="mt-4 rounded-xl border border-[var(--border)] p-4">
-            <p className="text-sm font-bold">Record payment (split bills: record several payments)</p>
-            <div className="mt-2 grid gap-2 sm:grid-cols-3">
-              <Field label="Amount (NPR)"><input aria-label="Payment amount" type="number" min="0" className="inp" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} /></Field>
-              <Field label="Method">
-                <select aria-label="Payment method" className="inp" value={method} onChange={(e) => setMethod(e.target.value)}>
-                  {PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}
-                </select>
-              </Field>
-              <div className="flex items-end"><button type="button" className="btn btn-primary w-full" onClick={() => run("order.pay", { id: order.id, method, amountPaisa: Math.round(parseFloat(payAmount || "0") * 100) }, "Payment recorded.")}>Record payment</button></div>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" role="dialog" aria-label={`Order ${ordLabel(order.orderNo)}`}>
+      <div className="flex max-h-[94vh] w-full flex-col overflow-hidden rounded-t-3xl bg-[var(--bg)] shadow-xl sm:max-w-3xl sm:rounded-3xl">
+        <div className="flex items-center justify-between bg-[var(--accent-dark)] px-5 py-4 text-white">
+          <h3 className="text-lg font-extrabold">Order {ordLabel(order.orderNo)}</h3>
+          <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-1.5 hover:bg-white/15"><X size={20} /></button>
+        </div>
+        <div className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-5">
+          <section className="card grid grid-cols-2 gap-4 p-5">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-[var(--dim)]">Table</p>
+              <p className="mt-1 font-extrabold">{tableLabel}</p>
+              <p className="mt-3 text-xs font-bold uppercase tracking-wide text-[var(--dim)]">Payment</p>
+              {order.status === "cancelled"
+                ? <p className="mt-1 font-bold text-[var(--danger)]">Cancelled</p>
+                : paid
+                  ? <><p className="mt-1 flex items-center gap-1.5 font-extrabold text-[var(--accent-dark)]"><CheckCircle2 size={17} /> Paid</p>
+                    {lastMethod && <p className="mt-0.5 flex items-center gap-1 text-sm text-[var(--dim)]"><Banknote size={14} /> via {lastMethod.replace(" (recorded)", "")}</p>}</>
+                  : <><p className="mt-1 flex items-center gap-1.5 font-extrabold text-amber-700"><CreditCard size={17} /> {order.paidPaisa > 0 ? "Partially paid" : "Unpaid"}</p>
+                    <p className="mt-0.5 text-sm text-[var(--dim)]">{rs(balance)} due</p></>}
+            </div>
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wide text-[var(--dim)]">Status</p>
+              <p className="mt-1.5"><StatusChip status={order.status} /></p>
+              <p className="mt-3 text-xs font-bold uppercase tracking-wide text-[var(--dim)]">Placed</p>
+              <p className="mt-1 text-sm font-semibold">{fmtDateTime(order.createdAt)} · {order.source === "qr" ? "QR order" : "POS order"}</p>
+              {(order.customerName || order.note) && <p className="mt-1 text-sm text-[var(--dim)]">{order.customerName}{order.customerPhone ? ` · ${order.customerPhone}` : ""}{order.note ? ` · ${order.note}` : ""}</p>}
+            </div>
+          </section>
+          {order.cancelReason && <p className="text-sm font-medium text-[var(--danger)]">Cancelled: {order.cancelReason}</p>}
+
+          <div>
+            <h4 className="mb-2 font-extrabold">Items ({items.length})</h4>
+            <div className="space-y-2">
+              {items.map((i) => {
+                const menuItem = menuById.get(i.menuItemId);
+                return (
+                  <div key={i.id} className="card flex items-center gap-3 p-3.5">
+                    {menuItem?.imageUrl
+                      ? <img src={menuItem.imageUrl} alt={i.name} className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+                      : <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-[var(--mint)] text-lg font-extrabold text-[var(--accent-dark)]">{i.name.slice(0, 1)}</div>}
+                    <div className="min-w-0 flex-1">
+                      <p className="font-bold">{i.name}{i.variant ? <span className="font-medium text-[var(--dim)]"> ({i.variant})</span> : null}</p>
+                      {i.addons.length > 0 && <p className="text-sm text-[var(--dim)]">+ {i.addons.map((a) => a.name).join(", ")}</p>}
+                      {i.note && <p className="text-sm text-[var(--dim)]">“{i.note}”</p>}
+                      <p className="text-sm text-[var(--dim)]">{i.qty} × {rs(i.unitPrice)} · {i.station} · {titleCase(i.status)}</p>
+                    </div>
+                    <span className="tnum font-extrabold text-[var(--accent-dark)]">{rs(i.unitPrice * i.qty)}</span>
+                  </div>
+                );
+              })}
             </div>
           </div>
-          <div className="mt-4 flex gap-2">
-            <input aria-label="Cancellation reason" className="inp" placeholder="Cancellation / void reason (audit logged)" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
-            <button type="button" className="btn btn-danger shrink-0" onClick={async () => { await run("order.cancel", { id: order.id, reason: cancelReason || "Cancelled by staff" }, "Order cancelled and stock restored."); onClose(); }}>Cancel order</button>
+
+          <section className="card space-y-1.5 p-5 text-sm">
+            <div className="flex justify-between"><span className="text-[var(--dim)]">Subtotal</span><span className="tnum font-semibold">{rs(order.subtotal)}</span></div>
+            {order.discount > 0 && <div className="flex justify-between"><span className="text-[var(--dim)]">Discount</span><span className="tnum font-semibold">−{rs(order.discount)}</span></div>}
+            {order.serviceCharge > 0 && <div className="flex justify-between"><span className="text-[var(--dim)]">Service charge</span><span className="tnum font-semibold">{rs(order.serviceCharge)}</span></div>}
+            <div className="flex justify-between"><span className="text-[var(--dim)]">VAT</span><span className="tnum font-semibold">{rs(order.tax)}</span></div>
+            {payments.length > 0 && payments.map((p) => (
+              <div key={p.id} className="flex justify-between"><span className="text-[var(--dim)]">{p.method} · {p.receivedBy}</span><span className="tnum font-semibold">{rs(p.amountPaisa)}</span></div>
+            ))}
+          </section>
+          <div className="flex items-center justify-between rounded-2xl border-2 border-[var(--accent)] bg-white px-5 py-4">
+            <span className="font-extrabold">Total Amount</span>
+            <span className="tnum text-xl font-extrabold text-[var(--accent-dark)]">{rs(order.total)}</span>
           </div>
-        </>
-      )}
-    </Modal>
+
+          {editing && order.status !== "cancelled" && (
+            <section className="card space-y-4 p-5">
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="Order status">
+                  <select aria-label="Order status" className="inp" value={order.status} onChange={(e) => run("order.status", { id: order.id, status: e.target.value }, "Status updated.")}>
+                    {ORDER_STATUSES.filter((st) => st !== "cancelled").map((st) => <option key={st} value={st}>{titleCase(st)}</option>)}
+                  </select>
+                </Field>
+                <Field label="Assign waiter">
+                  <select aria-label="Assign waiter" className="inp" value={order.waiterId} onChange={(e) => run("order.assign", { id: order.id, waiterId: e.target.value, tableId: order.tableId }, "Waiter assigned.")}>
+                    <option value="">Unassigned</option>
+                    {ws.members.filter((m) => ["waiter", "manager", "owner"].includes(m.role)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+                  </select>
+                </Field>
+              </div>
+              {balance > 0 && (
+                <div>
+                  <p className="text-sm font-bold">Record payment (split bills: record several payments)</p>
+                  <div className="mt-2 grid gap-2 sm:grid-cols-3">
+                    <Field label="Amount (NPR)"><input aria-label="Payment amount" type="number" min="0" className="inp" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} /></Field>
+                    <Field label="Method">
+                      <select aria-label="Payment method" className="inp" value={method} onChange={(e) => setMethod(e.target.value)}>
+                        {PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}
+                      </select>
+                    </Field>
+                    <div className="flex items-end"><button type="button" className="btn btn-primary w-full" onClick={() => run("order.pay", { id: order.id, method, amountPaisa: Math.round(parseFloat(payAmount || "0") * 100) }, "Payment recorded.")}>Record payment</button></div>
+                  </div>
+                </div>
+              )}
+              <div className="flex gap-2">
+                <input aria-label="Cancellation reason" className="inp" placeholder="Cancellation / void reason (audit logged)" value={cancelReason} onChange={(e) => setCancelReason(e.target.value)} />
+                <button type="button" className="btn btn-danger shrink-0" onClick={async () => { await run("order.cancel", { id: order.id, reason: cancelReason || "Cancelled by staff" }, "Order cancelled and stock restored."); onClose(); }}>Cancel order</button>
+              </div>
+            </section>
+          )}
+          {confirmDelete && (
+            <section className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm">
+              <p className="font-bold text-[var(--danger)]">Delete {ordLabel(order.orderNo)}?</p>
+              <p className="mt-1 text-[var(--dim)]">This voids the order, restores recipe stock and is audit logged. It cannot be undone.</p>
+              <div className="mt-3 flex gap-2">
+                <button type="button" className="btn btn-danger" onClick={async () => { await run("order.cancel", { id: order.id, reason: cancelReason || "Deleted by staff" }, "Order deleted and stock restored."); onClose(); }}>Yes, delete</button>
+                <button type="button" className="btn btn-ghost" onClick={() => setConfirmDelete(false)}>Keep order</button>
+              </div>
+            </section>
+          )}
+        </div>
+        <div className="space-y-2 border-t border-[var(--border)] bg-white p-4">
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="btn btn-ghost py-3" onClick={printBill}><Printer size={16} /> Bill</button>
+            <button type="button" className="btn btn-ghost py-3" onClick={printKot}><Receipt size={16} /> KOT / BOT</button>
+            <button type="button" className="btn btn-ghost py-3" onClick={() => setEditing((v) => !v)}><Pencil size={16} /> Edit</button>
+            <button type="button" className="btn py-3 font-bold text-white" style={{ background: "var(--danger)" }} disabled={order.status === "cancelled"} onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Delete</button>
+          </div>
+          <button type="button" className="btn btn-ghost w-full py-3" onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -497,7 +597,7 @@ export function Kds({ ws, mutate, notify }: { ws: Workspace; mutate: Mutate; not
   );
 }
 
-export function Orders({ ws, mutate, notify, branchId }: { ws: Workspace; mutate: Mutate; notify: (m: string) => void; branchId: string }) {
+export function Orders({ ws, mutate, notify, branchId, go }: { ws: Workspace; mutate: Mutate; notify: (m: string) => void; branchId: string; go?: (view: string) => void }) {
   const [error, setError] = useState("");
   const run = useRun(mutate, notify, setError);
   const [status, setStatus] = useState("all");
@@ -505,41 +605,80 @@ export function Orders({ ws, mutate, notify, branchId }: { ws: Workspace; mutate
   const [detail, setDetail] = useState<Order | null>(null);
   const orders = ws.orders.filter((o) => (!branchId || o.branchId === branchId)
     && (status === "all" || o.status === status)
-    && (`#${o.orderNo} ${o.customerName}`.toLowerCase().includes(search.toLowerCase())));
+    && (`${ordLabel(o.orderNo)} #${o.orderNo} ${o.customerName}`.toLowerCase().includes(search.toLowerCase())));
   return (
     <div className="space-y-4">
       {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-[var(--danger)]">{error}</p>}
-      <div className="flex flex-wrap gap-2">
-        <div className="relative min-w-52 flex-1">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="min-w-56 flex-1">
+          <h2 className="text-2xl font-extrabold">Order Management</h2>
+          <p className="mt-0.5 text-sm text-[var(--dim)]">View and manage all restaurant orders.</p>
+        </div>
+        <div className="relative w-full sm:w-72">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
-          <input aria-label="Search orders" placeholder="Search order number or customer…" className="inp pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <input aria-label="Search orders" placeholder="Search orders..." className="inp pl-9" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <select aria-label="Filter by status" className="inp w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="all">All statuses</option>
-          {ORDER_STATUSES.map((st) => <option key={st} value={st}>{titleCase(st)}</option>)}
-        </select>
+        <button type="button" className="btn btn-primary px-5 py-2.5" onClick={() => go?.("pos")}><Plus size={16} /> New Order</button>
       </div>
-      <div className="card overflow-hidden">
-        <div className="divide-y divide-[var(--border)]">
-          {orders.slice(0, 100).map((o) => {
-            const table = ws.tables.find((t) => t.id === o.tableId);
-            const waiter = ws.members.find((m) => m.id === o.waiterId);
-            return (
-              <button key={o.id} type="button" onClick={() => setDetail(o)} className="flex w-full flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 text-left text-sm hover:bg-[var(--bg)]">
-                <span className="font-extrabold">#{o.orderNo}</span>
-                <span className="text-[var(--dim)]">{fmtDateTime(o.createdAt)}</span>
-                <span>{titleCase(o.type)}{table ? ` · ${table.name}` : ""} · {o.source === "qr" ? "QR" : "POS"}</span>
-                {waiter && <span className="text-[var(--dim)]">{waiter.name}</span>}
-                <span className="ml-auto flex items-center gap-3">
-                  <span className="tnum font-bold">{npr(o.total)}</span>
-                  {o.paidPaisa < o.total && o.status !== "cancelled" && <span className="tnum text-xs font-semibold text-[var(--danger)]">{npr(o.total - o.paidPaisa)} due</span>}
-                  <StatusChip status={o.status} />
-                </span>
-              </button>
-            );
-          })}
-          {!orders.length && <p className="p-8 text-center text-sm text-[var(--dim)]">No orders match. QR and POS orders will appear here with full history.</p>}
-        </div>
+      <div className="flex flex-wrap gap-1.5">
+        {["all", ...ORDER_STATUSES].map((st) => (
+          <button key={st} type="button" onClick={() => setStatus(st)}
+            className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ${status === st ? "bg-[var(--accent)] text-white" : "bg-white text-[var(--dim)] border border-[var(--border)]"}`}>
+            {st === "all" ? "All" : titleCase(st)}
+          </button>
+        ))}
+      </div>
+      <div className="card overflow-x-auto p-2 sm:p-3">
+        <table className="w-full min-w-[640px] text-sm">
+          <thead>
+            <tr className="rounded-xl bg-[var(--bg)] text-left text-xs font-bold uppercase tracking-wide text-[var(--dim)]">
+              <th className="rounded-l-xl px-4 py-3">Order ID</th>
+              <th className="px-4 py-3">Table</th>
+              <th className="px-4 py-3">Total</th>
+              <th className="px-4 py-3">Actions</th>
+              <th className="rounded-r-xl px-4 py-3">Payment</th>
+            </tr>
+          </thead>
+          <tbody>
+            {orders.slice(0, 100).map((o) => {
+              const balance = Math.max(0, o.total - o.paidPaisa);
+              const payments = ws.payments.filter((p) => p.orderId === o.id);
+              const lastMethod = payments[payments.length - 1]?.method.replace(" (recorded)", "") ?? "";
+              return (
+                <tr key={o.id} className="border-b border-[var(--border)] last:border-0 hover:bg-[var(--bg)]">
+                  <td className="px-4 py-3.5">
+                    <span className="font-extrabold">{ordLabel(o.orderNo)}</span>
+                    <span className="block text-xs text-[var(--dim)]">{fmtDateTime(o.createdAt)}{o.customerName ? ` · ${o.customerName}` : ""}</span>
+                  </td>
+                  <td className="px-4 py-3.5 font-medium">{o.tableId ? orderTableLabel(ws.tables, o) : titleCase(o.type)}</td>
+                  <td className="tnum px-4 py-3.5 font-semibold">{rs(o.total)}</td>
+                  <td className="px-4 py-3.5">
+                    <button type="button" onClick={() => setDetail(o)} className="btn btn-ghost px-3.5 py-1.5 text-[13px]"><Eye size={15} /> View Order</button>
+                  </td>
+                  <td className="px-4 py-3.5">
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      {o.status === "cancelled"
+                        ? <span className="chip bg-red-50 font-bold text-[var(--danger)]">Cancelled</span>
+                        : balance === 0
+                          ? <span className="chip bg-[var(--mint)] font-bold text-[var(--accent-dark)]"><CheckCircle2 size={14} /> Paid</span>
+                          : o.paidPaisa > 0
+                            ? <span className="chip bg-amber-50 font-bold text-amber-700">Partial</span>
+                            : <span className="chip bg-amber-50 font-bold text-amber-700">Unpaid</span>}
+                      {balance > 0 && o.status !== "cancelled" && (
+                        <span className="chip bg-blue-50 font-bold text-blue-700"><CreditCard size={14} /> Debt {rs(balance)}</span>
+                      )}
+                      {lastMethod && <span className="flex items-center gap-1 font-semibold text-[var(--dim)]"><Banknote size={15} /> {lastMethod}</span>}
+                      <StatusChip status={o.status} />
+                    </span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+        {!orders.length
+          ? <p className="p-8 text-center text-sm text-[var(--dim)]">No orders match. QR and POS orders will appear here with full history.</p>
+          : <p className="py-3 text-center text-sm text-[var(--dim)]">Showing {Math.min(orders.length, 100)} of {orders.length} orders</p>}
       </div>
       {detail && <OrderDetail ws={ws} order={ws.orders.find((o) => o.id === detail.id) ?? detail} run={run} onClose={() => setDetail(null)} />}
     </div>

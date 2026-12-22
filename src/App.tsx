@@ -297,7 +297,7 @@ export function App() {
             <Suspense fallback={<div className="py-16 text-center text-[var(--dim)]">Loading…</div>}>
               {effectiveView === "dashboard" && <Dashboard ws={ws} branchId={branchId} setBranchId={setBranchId} go={setView} />}
               {effectiveView === "pos" && <Pos ws={ws} mutate={mutate} notify={notify} branchId={branchId} initialTableId={posTableId} />}
-              {effectiveView === "orders" && <Orders ws={ws} mutate={mutate} notify={notify} branchId={branchId} />}
+              {effectiveView === "orders" && <Orders ws={ws} mutate={mutate} notify={notify} branchId={branchId} go={setView} />}
               {effectiveView === "kds" && <Kds ws={ws} mutate={mutate} notify={notify} />}
               {effectiveView === "tables" && <Tables ws={ws} mutate={mutate} notify={notify} branchId={branchId}
                 onTakeOrder={(tableId) => { setPosTableId(tableId); setView("pos"); }}
