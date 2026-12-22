@@ -34,7 +34,7 @@ function printDoc(title: string, bodyHtml: string) {
 
 export const activeOrders = (ws: Workspace) => ws.orders.filter((o) => !["completed", "cancelled"].includes(o.status));
 
-export function OrderDetail({ ws, order, run, onClose, unlockPassword = "" }: { ws: Workspace; order: Order; run: Run; onClose: () => void; unlockPassword?: string }) {
+export function OrderDetail({ ws, order, run, onClose, unlockPassword = "", token, onUnlock }: { ws: Workspace; order: Order; run: Run; onClose: () => void; unlockPassword?: string; token?: string; onUnlock?: (password: string) => void }) {
   const items = ws.orderItems.filter((i) => i.orderId === order.id);
   const payments = ws.payments.filter((p) => p.orderId === order.id);
   const [payAmount, setPayAmount] = useState(String(Math.max(0, (order.total - order.paidPaisa) / 100)));
@@ -42,6 +42,8 @@ export function OrderDetail({ ws, order, run, onClose, unlockPassword = "" }: { 
   const [cancelReason, setCancelReason] = useState("");
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [unlockPw, setUnlockPw] = useState("");
+  const [unlockError, setUnlockError] = useState("");
   const tableLabel = order.tableId ? orderTableLabel(ws.tables, order) : titleCase(order.type);
   const balance = Math.max(0, order.total - order.paidPaisa);
   const paid = balance === 0 && order.status !== "cancelled";
@@ -137,16 +139,32 @@ export function OrderDetail({ ws, order, run, onClose, unlockPassword = "" }: { 
             <span className="tnum text-xl font-extrabold text-[var(--accent-dark)]">{rs(order.total)}</span>
           </div>
 
-          {editing && order.status !== "cancelled" && (
+          {editing && paid && !unlockPassword && (
+            <section className="card space-y-3 border-amber-200 bg-amber-50 p-5">
+              <p className="text-sm font-bold text-amber-800">🔒 This order is paid and locked. Unlock it to make changes.</p>
+              <Field label="Enter your password to unlock">
+                <input aria-label="Unlock password to edit" type="password" className="inp" placeholder="Account password" value={unlockPw} onChange={(e) => setUnlockPw(e.target.value)} />
+              </Field>
+              {unlockError && <p role="alert" className="text-sm font-medium text-[var(--danger)]">{unlockError}</p>}
+              <button type="button" className="btn btn-primary w-full py-3" onClick={async () => {
+                try {
+                  await api.verifyPassword({ token, password: unlockPw });
+                  onUnlock?.(unlockPw);
+                  setUnlockError("");
+                } catch (e) { setUnlockError(e instanceof Error ? e.message : "Incorrect password."); }
+              }}>🔒 Unlock to Edit</button>
+            </section>
+          )}
+          {editing && order.status !== "cancelled" && !(paid && !unlockPassword) && (
             <section className="card space-y-4 p-5">
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field label="Order status">
-                  <select aria-label="Order status" className="inp" value={order.status} onChange={(e) => run("order.status", { id: order.id, status: e.target.value }, "Status updated.")}>
+                  <select aria-label="Order status" className="inp" value={order.status} onChange={(e) => run("order.status", { id: order.id, unlockPassword, status: e.target.value }, "Status updated.")}>
                     {ORDER_STATUSES.filter((st) => st !== "cancelled").map((st) => <option key={st} value={st}>{titleCase(st)}</option>)}
                   </select>
                 </Field>
                 <Field label="Assign waiter">
-                  <select aria-label="Assign waiter" className="inp" value={order.waiterId} onChange={(e) => run("order.assign", { id: order.id, waiterId: e.target.value, tableId: order.tableId }, "Waiter assigned.")}>
+                  <select aria-label="Assign waiter" className="inp" value={order.waiterId} onChange={(e) => run("order.assign", { id: order.id, unlockPassword, waiterId: e.target.value, tableId: order.tableId }, "Waiter assigned.")}>
                     <option value="">Unassigned</option>
                     {ws.members.filter((m) => ["waiter", "manager", "owner"].includes(m.role)).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
                   </select>
@@ -187,7 +205,7 @@ export function OrderDetail({ ws, order, run, onClose, unlockPassword = "" }: { 
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className="btn btn-ghost py-3" onClick={printBill}><Printer size={16} /> Bill</button>
             <button type="button" className="btn btn-ghost py-3" onClick={printKot}><Receipt size={16} /> KOT / BOT</button>
-            <button type="button" className="btn btn-ghost py-3" onClick={() => setEditing((v) => !v)}><Pencil size={16} /> Edit</button>
+            <button type="button" className="btn btn-ghost py-3" onClick={() => setEditing((v) => !v)}><Pencil size={16} /> {paid && !unlockPassword ? "Edit 🔒" : "Edit"}</button>
             <button type="button" className="btn py-3 font-bold text-white" style={{ background: "var(--danger)" }} disabled={order.status === "cancelled" || (paid && !unlockPassword)} title={paid && !unlockPassword ? "Paid order locked — unlock from the Paid pill" : "Delete order"} onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> {paid && !unlockPassword ? "Paid · Locked" : "Delete"}</button>
           </div>
           <button type="button" className="btn btn-ghost w-full py-3" onClick={onClose}>Close</button>
@@ -801,7 +819,7 @@ export function Orders({ ws, mutate, notify, branchId, go, token }: { ws: Worksp
           ? <p className="p-8 text-center text-sm text-[var(--dim)]">No orders match. QR and POS orders will appear here with full history.</p>
           : <p className="py-3 text-center text-sm text-[var(--dim)]">Showing {Math.min(orders.length, 100)} of {orders.length} orders</p>}
       </div>
-      {detail && <OrderDetail ws={ws} order={ws.orders.find((o) => o.id === detail.id) ?? detail} run={run} unlockPassword={unlocked?.orderId === detail.id ? unlocked.password : ""} onClose={() => setDetail(null)} />}
+      {detail && <OrderDetail ws={ws} order={ws.orders.find((o) => o.id === detail.id) ?? detail} run={run} unlockPassword={unlocked?.orderId === detail.id ? unlocked.password : ""} token={token} onUnlock={(password) => setUnlocked({ orderId: detail.id, password })} onClose={() => setDetail(null)} />}
       {unlocking && (
         <Modal title={`🔒 Unlock Order ${ordLabel(unlocking.orderNo)}`} onClose={() => setUnlocking(null)}>
           <div className="space-y-3">

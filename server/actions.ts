@@ -607,6 +607,7 @@ export const Actions = {
           if (!["new", "accepted", "preparing", "ready", "served", "completed", "cancelled"].includes(status)) throw new Error("Invalid status.");
           const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, s(p, "id")));
           if (!order || order.restaurantId !== rid) throw new Error("Order not found.");
+          if (order.paidPaisa >= order.total && order.total > 0 && !(await checkUnlock())) throw new Error("Paid order is locked — enter your password to edit it.");
           await db.update(schema.orders).set({ status, updatedAt: Date.now(), priority: p.priority === undefined ? order.priority : (n(p, "priority") ? 1 : 0) }).where(eq(schema.orders.id, order.id));
           if (status === "served" && order.tableId) {
             if (order.paidPaisa >= order.total) await releaseTableIfFree(db, order.tableId);
@@ -637,6 +638,8 @@ export const Actions = {
         }
         case "order.assign": {
           need("orders");
+          const [ord] = await db.select().from(schema.orders).where(eq(schema.orders.id, s(p, "id")));
+          if (ord && ord.paidPaisa >= ord.total && ord.total > 0 && !(await checkUnlock())) throw new Error("Paid order is locked — enter your password to edit it.");
           await db.update(schema.orders).set({
             waiterId: s(p, "waiterId"), tableId: s(p, "tableId"), updatedAt: Date.now(),
           }).where(eq(schema.orders.id, s(p, "id")));
@@ -713,6 +716,7 @@ export const Actions = {
           need("tables");
           const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, s(p, "orderId")));
           if (!order || order.restaurantId !== rid) throw new Error("Order not found.");
+          if (order.paidPaisa >= order.total && order.total > 0 && !(await checkUnlock())) throw new Error("Paid order is locked — enter your password to edit it.");
           const from = order.tableId;
           await db.update(schema.orders).set({ tableId: s(p, "toTableId"), updatedAt: Date.now() }).where(eq(schema.orders.id, order.id));
           await db.update(schema.tables).set({ status: "occupied" }).where(eq(schema.tables.id, s(p, "toTableId")));
