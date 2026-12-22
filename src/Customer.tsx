@@ -50,12 +50,9 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
     const prevBg = document.body.style.background;
     const meta = document.querySelector('meta[name="theme-color"]');
     const prevTheme = meta?.getAttribute("content") ?? "";
-    document.body.style.background = "#20B486";
-    document.documentElement.style.background = "#20B486";
     meta?.setAttribute("content", "#20B486");
     return () => {
       document.body.style.background = prevBg;
-      document.documentElement.style.background = "";
       if (meta && prevTheme) meta.setAttribute("content", prevTheme);
     };
   }, []);
