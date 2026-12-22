@@ -1,4 +1,4 @@
-import { handleApiRequest } from "../server/http";
+import { handleApiRequest } from "../server/http.js";
 
 // Vercel Function — region pinned to Mumbai (bom1) in vercel.json so the
 // API runs next to the Supabase database in ap-south-1 (Mumbai).

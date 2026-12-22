@@ -1,6 +1,6 @@
-import { Actions } from "./actions";
-import { db } from "./db";
-import type { Ctx } from "./runtime";
+import { Actions } from "./actions.js";
+import { db } from "./db.js";
+import type { Ctx } from "./runtime.js";
 
 // Shared API handler used by both the Netlify Function and the Vercel
 // Function (Mumbai, bom1) so KhajaOS can run on either host unchanged.

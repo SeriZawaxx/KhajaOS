@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import type { Db } from "./db";
+import type { Db } from "./db.js";
 
 export interface Ctx {
   db: <T>() => Db;

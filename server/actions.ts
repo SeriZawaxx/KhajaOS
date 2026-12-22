@@ -5,9 +5,9 @@
 // operations require a super/support admin role. Customer ordering is the
 // only guest surface and can only create/track its own order.
 import { z } from "zod";
-import { defineAction, type ActionsModule, type Ctx } from "./runtime";
+import { defineAction, type ActionsModule, type Ctx } from "./runtime.js";
 import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
-import * as schema from "./schema";
+import * as schema from "./schema.js";
 
 type Db = ReturnType<Ctx["db"]>;
 type Row = Record<string, unknown>;
