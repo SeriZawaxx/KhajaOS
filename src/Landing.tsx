@@ -190,7 +190,7 @@ export function Landing({ plans, demoRestaurants, demoStats, onStart, onLogin, o
           <div className="mt-9 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
             {plans.map((plan, i) => (
               <div key={plan.id} className={`flex flex-col rounded-3xl border p-6 ${i === 1 ? "border-[var(--accent)] shadow-lg shadow-emerald-100" : "border-[var(--border)]"}`}>
-                {i === 1 && <span className="chip mb-3 self-start bg-[var(--accent)] text-white">Most popular</span>}
+                <span className={`chip mb-3 self-start ${i === 1 ? "bg-[var(--accent)] text-white" : "invisible"}`}>Most popular</span>
                 <h3 className="text-lg font-extrabold">{plan.name}</h3>
                 <p className="tnum mt-2 text-3xl font-extrabold">{plan.pricePaisa ? npr(plan.pricePaisa) : "Custom"}</p>
                 <p className="text-sm text-[var(--dim)]">{plan.pricePaisa ? `per ${plan.period} · ${plan.trialDays}-day free trial` : "Talk to us for a tailored plan"}</p>

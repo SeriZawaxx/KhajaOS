@@ -252,7 +252,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
         </section>
       )}
 
-      <div className="sticky top-0 z-20 flex gap-2 overflow-x-auto bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:justify-center">
+      <div className="no-scrollbar sticky top-0 z-20 flex gap-2 overflow-x-auto bg-[var(--bg)]/95 px-4 py-3 backdrop-blur">
         <button type="button" onClick={() => setCat("all")} className={`chip shrink-0 px-4 py-2 ${cat === "all" ? "bg-[var(--accent)] text-white" : "bg-white text-[var(--dim)] border border-[var(--border)]"}`}>🥟 All Items</button>
         {data.categories.map((c) => (
           <button key={c.id} type="button" onClick={() => setCat(c.id)} className={`chip shrink-0 px-4 py-2 ${cat === c.id ? "bg-[var(--accent)] text-white" : "bg-white text-[var(--dim)] border border-[var(--border)]"}`}>{c.name}{c.nameNe ? ` · ${c.nameNe}` : ""}</button>
@@ -325,7 +325,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
           </button>
           <div className="text-center">
             {cart.length > 0
-              ? <button type="button" onClick={() => setShowCart(true)} className="tnum text-sm font-extrabold text-[var(--accent-dark)]">{cart.reduce((t, l) => t + l.qty, 0)} items · {npr(subtotal)}<span className="block text-[11px] font-bold text-[var(--dim)]">Tap cart to order →</span></button>
+              ? <button type="button" onClick={() => setShowCart(true)} className="tnum text-sm font-extrabold text-[var(--accent-dark)]">{cart.reduce((t, l) => t + l.qty, 0)} {cart.reduce((t, l) => t + l.qty, 0) === 1 ? "item" : "items"} · {npr(subtotal)}<span className="block text-[11px] font-bold text-[var(--dim)]">Tap cart to order →</span></button>
               : <p className="text-[11px] font-bold text-[var(--dim)]">Powered by <strong className="text-[var(--text)]">KhajaOS</strong><span className="block">8848 Designs</span></p>}
           </div>
           <button ref={cartBtnRef} type="button" aria-label="View cart" onClick={() => cart.length && setShowCart(true)}
