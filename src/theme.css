@@ -163,3 +163,5 @@ details > summary { cursor: pointer; }
   100% { opacity: 1; transform: translate(-50%, 0); }
 }
 .toast-drop { animation: toast-drop .25s cubic-bezier(.32,.72,0,1); }
+
+@keyframes sheet-up { from { transform: translateY(56px); opacity: .4; } to { transform: translateY(0); opacity: 1; } }

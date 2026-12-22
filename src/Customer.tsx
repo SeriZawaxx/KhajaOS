@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, Bell, CheckCircle2, ChevronDown, ChevronUp, Minus, Plus, ShoppingCart, Star, Trash2 } from "lucide-react";
 import { api } from "./api";
@@ -39,6 +39,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
   const [trackerOpen, setTrackerOpen] = useState(true);
   const [cartPulse, setCartPulse] = useState(0);
   const [addedToast, setAddedToast] = useState("");
+  const cartBtnRef = useRef<HTMLButtonElement>(null);
 
   const track = useQuery({
     queryKey: ["track", placed?.orderId],
@@ -80,7 +81,38 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
       return [...prev, line];
     });
     setCustomizing(null);
-    setCartPulse((v) => v + 1);
+    // Fly-to-cart: clone the food photo and arc it into the cart button.
+    try {
+      const cartEl = cartBtnRef.current;
+      if (cartEl) {
+        const target = cartEl.getBoundingClientRect();
+        const fly = document.createElement("div");
+        const size = 84;
+        const startX = window.innerWidth / 2 - size / 2;
+        const startY = window.innerHeight * 0.32;
+        fly.style.cssText = `position:fixed;left:${startX}px;top:${startY}px;width:${size}px;height:${size}px;border-radius:20px;overflow:hidden;z-index:60;pointer-events:none;box-shadow:0 16px 40px rgba(0,0,0,.30);background:#E9F8F1;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:34px;color:#116149`;
+        if (line.item.imageUrl) {
+          const img = document.createElement("img");
+          img.src = line.item.imageUrl;
+          img.style.cssText = "width:100%;height:100%;object-fit:cover";
+          fly.appendChild(img);
+        } else {
+          fly.textContent = line.item.name.slice(0, 1);
+        }
+        document.body.appendChild(fly);
+        const dx = target.left + target.width / 2 - (startX + size / 2);
+        const dy = target.top + target.height / 2 - (startY + size / 2);
+        const anim = fly.animate([
+          { transform: "translate(0,0) scale(1)", opacity: 1, borderRadius: "20px" },
+          { transform: `translate(${dx * 0.55}px, ${dy * 0.35 - 90}px) scale(.62)`, opacity: 1, offset: 0.55 },
+          { transform: `translate(${dx}px, ${dy}px) scale(.14)`, opacity: 0.55, borderRadius: "50%" },
+        ], { duration: 720, easing: "cubic-bezier(.32,.72,0,1)" });
+        anim.onfinish = () => { fly.remove(); setCartPulse((v) => v + 1); };
+        window.setTimeout(() => fly.remove(), 900);
+      } else {
+        setCartPulse((v) => v + 1);
+      }
+    } catch { setCartPulse((v) => v + 1); }
     setAddedToast(`${line.item.name} added to cart!`);
     try { navigator.vibrate?.([35]); } catch { /* ignore */ }
     window.setTimeout(() => setAddedToast(""), 2200);
@@ -304,7 +336,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
               ? <button type="button" onClick={() => setShowCart(true)} className="tnum text-sm font-extrabold text-[var(--accent-dark)]">{cart.reduce((t, l) => t + l.qty, 0)} items · {npr(subtotal)}<span className="block text-[11px] font-bold text-[var(--dim)]">Tap cart to order →</span></button>
               : <p className="text-[11px] font-bold text-[var(--dim)]">Powered by <strong className="text-[var(--text)]">KhajaOS</strong><span className="block">8848 Designs</span></p>}
           </div>
-          <button type="button" aria-label="View cart" onClick={() => cart.length && setShowCart(true)}
+          <button ref={cartBtnRef} type="button" aria-label="View cart" onClick={() => cart.length && setShowCart(true)}
             key={cartPulse} className={`relative flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent-dark)] text-white shadow-lg transition hover:scale-105 active:scale-95 ${cartPulse ? "cart-pulse" : ""}`}>
             <ShoppingCart size={24} />
             {cart.length > 0 && <span key={`b${cartPulse}`} className="badge-pop tnum absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-[var(--danger)] px-1 text-xs font-extrabold text-white">{cart.reduce((t, l) => t + l.qty, 0)}</span>}
