@@ -316,8 +316,8 @@ export function Tables({ ws, mutate, notify, branchId, onTakeOrder, onPreview }:
                       <span className="inline-flex items-center gap-1.5 rounded-lg border border-dashed border-[var(--border)] bg-[var(--bg)] px-3 py-1.5 text-[13px] font-extrabold tracking-[0.3em]">
                         <KeyRound size={14} className="text-[var(--dim)]" />{t.code || "----"}
                       </span>
-                      <button type="button" aria-label={`Copy code for ${tableDisplayName(t.name)}`} className="text-[var(--dim)]" onClick={() => { void navigator.clipboard?.writeText(t.code).catch(() => undefined); notify(`Table code ${t.code} copied.`); }}><Copy size={15} /></button>
-                      <button type="button" aria-label={`Regenerate code for ${tableDisplayName(t.name)}`} className="text-[var(--dim)]" onClick={() => run("table.regenerateCode", { id: t.id }, "New table code generated.")}><RefreshCw size={15} /></button>
+                      <button type="button" aria-label={`Copy code for ${tableDisplayName(t.name)}`} className="text-[var(--dim)]" onClick={() => { void navigator.clipboard?.writeText(t.code).catch(() => undefined); notify(`Table PIN ${t.code} copied.`); }}><Copy size={15} /></button>
+                      <button type="button" aria-label={`Regenerate code for ${tableDisplayName(t.name)}`} className="text-[var(--dim)]" onClick={() => run("table.regenerateCode", { id: t.id }, "New table PIN generated.")}><RefreshCw size={15} /></button>
                     </div>
                     {order && (
                       <button type="button" className="mt-3 text-sm" onClick={() => setSelected(t.id)}>
@@ -387,7 +387,7 @@ export function Tables({ ws, mutate, notify, branchId, onTakeOrder, onPreview }:
         <Modal title={`${tableDisplayName(qrTable.name)} QR code`} onClose={() => setQrTableId("")}>
           <div className="flex flex-col items-center text-center">
             {qrImg && <img src={qrImg} alt={`QR code for ${tableDisplayName(qrTable.name)}`} className="h-56 w-56" />}
-            <p className="mt-2 text-sm text-[var(--dim)]">Guests scan this code and your menu opens set to {tableDisplayName(qrTable.name)} (code <strong>{qrTable.code}</strong>). Orders pop up for staff with a sound alert.</p>
+            <p className="mt-2 text-sm text-[var(--dim)]">Guests scan this code and your menu opens set to {tableDisplayName(qrTable.name)} (PIN <strong>{qrTable.code}</strong> — guests enter it to order; it rotates after each paid order). Orders pop up for staff with a sound alert.</p>
             <p className="mt-1 break-all text-[11px] text-[var(--dim)]">{qrPayload}</p>
             <p className="mt-2 text-xs text-[var(--dim)]">Print this code for the table — a phone camera scan opens the menu set to this table, no login needed.</p>
             <div className="mt-4 flex flex-wrap justify-center gap-2">
