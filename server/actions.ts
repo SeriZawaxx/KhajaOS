@@ -109,10 +109,21 @@ async function createOrder(ctx: Ctx, restaurant: typeof schema.restaurants.$infe
   const subtotal = lines.reduce((t, l) => t + l.unitPrice * l.qty, 0);
   const discount = Math.max(0, Math.min(subtotal, Math.round(n(p, "discountPaisa"))));
   const type = ["dine_in", "takeaway", "delivery"].includes(s(p, "type")) ? s(p, "type") : "dine_in";
-  if (source === "qr" && type === "dine_in" && s(p, "tableId")) {
-    const [tbl] = await db.select().from(schema.tables).where(eq(schema.tables.id, s(p, "tableId")));
-    if (tbl && tbl.restaurantId === restaurant.id && !tbl.receiveOrders) {
-      throw new Error(`Ordering is paused for Table ${tbl.name} right now. Please ask a staff member for help.`);
+  // QR links may carry a friendly table ref (tbl-1 / T1) instead of the row id; resolve it.
+  let resolvedTableId = type === "dine_in" ? s(p, "tableId") : "";
+  let resolvedBranchId = s(p, "branchId");
+  if (resolvedTableId) {
+    const rows = await db.select().from(schema.tables).where(eq(schema.tables.restaurantId, restaurant.id));
+    const norm = (v: string) => v.toLowerCase().replace(/[\s_-]/g, "");
+    const num = resolvedTableId.match(/(\d+)\s*$/)?.[1];
+    const wanted = new Set([norm(resolvedTableId), ...(num ? [num, `t${num}`, `table${num}`, `tbl${num}`] : [])]);
+    const tbl = rows.find((t) => t.id === resolvedTableId) ?? rows.find((t) => wanted.has(norm(t.name)));
+    if (tbl) {
+      if (source === "qr" && !tbl.receiveOrders) {
+        throw new Error(`Ordering is paused for Table ${tbl.name} right now. Please ask a staff member for help.`);
+      }
+      resolvedTableId = tbl.id;
+      if (!resolvedBranchId) resolvedBranchId = tbl.branchId;
     }
   }
   const serviceCharge = type === "dine_in" ? Math.round((subtotal - discount) * restaurant.serviceRate / 100) : 0;
@@ -121,7 +132,7 @@ async function createOrder(ctx: Ctx, restaurant: typeof schema.restaurants.$infe
   const existing = await db.select({ orderNo: schema.orders.orderNo }).from(schema.orders).where(eq(schema.orders.restaurantId, restaurant.id));
   const orderNo = existing.reduce((m, o) => Math.max(m, o.orderNo), 1000) + 1;
   const [order] = await db.insert(schema.orders).values({
-    restaurantId: restaurant.id, branchId: s(p, "branchId"), tableId: type === "dine_in" ? s(p, "tableId") : "",
+    restaurantId: restaurant.id, branchId: resolvedBranchId, tableId: resolvedTableId,
     orderNo, customerName: s(p, "customerName"), customerPhone: s(p, "customerPhone"), type, source,
     status: "new", priority: n(p, "priority") ? 1 : 0, waiterId: s(p, "waiterId"),
     subtotal, discount, serviceCharge, tax, total, note: s(p, "note"),

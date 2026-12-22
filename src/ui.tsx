@@ -44,6 +44,23 @@ export const fmtDate = (ms: number) => new Date(ms).toLocaleDateString("en-GB", 
 export const fmtTime = (ms: number) => new Date(ms).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 export const fmtDateTime = (ms: number) => `${fmtDate(ms)}, ${fmtTime(ms)}`;
 export const titleCase = (v: string) => v.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+// Table QR links may carry the real table id or a friendly ref like "tbl-1" / "T1".
+export function resolveTable<T extends { id: string; name: string }>(tables: T[], ref: string): T | undefined {
+  if (!ref) return undefined;
+  const direct = tables.find((t) => t.id === ref);
+  if (direct) return direct;
+  const norm = (v: string) => v.toLowerCase().replace(/[\s_-]/g, "");
+  const num = ref.match(/(\d+)\s*$/)?.[1];
+  const wanted = new Set([norm(ref), ...(num ? [num, `t${num}`, `table${num}`, `tbl${num}`] : [])]);
+  return tables.find((t) => wanted.has(norm(t.name)));
+}
+export function orderTableLabel(tables: { id: string; name: string }[], order: { tableId: string; type: string }): string {
+  const table = resolveTable(tables, order.tableId);
+  if (table) return `Table ${table.name.replace(/^T(?=\d)/i, "")}`;
+  const num = order.tableId.match(/(\d+)\s*$/)?.[1];
+  if (order.tableId && num) return `Table ${num}`;
+  return titleCase(order.type);
+}
 export const ROLE_LABELS: Record<string, string> = {
   owner: "Restaurant Owner", manager: "Branch Manager", cashier: "Cashier", waiter: "Waiter",
   kitchen: "Kitchen Staff", inventory: "Inventory Manager", super_admin: "Super Admin", support_admin: "Support Admin",

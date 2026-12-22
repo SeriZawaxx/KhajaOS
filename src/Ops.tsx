@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
 import { Armchair, ArrowRightLeft, Bell, BellOff, ChefHat, Copy, Download, KeyRound, Merge, Pencil, Plus, Printer, QrCode, RefreshCw, Search, Trash2 } from "lucide-react";
 import {
-  Empty, Field, Modal, ORDER_STATUSES, StatusChip, fmtDateTime, npr, nprExact, titleCase,
+  Empty, Field, Modal, ORDER_STATUSES, StatusChip, fmtDateTime, npr, nprExact, orderTableLabel, titleCase,
   type Mutate, type Order, type Workspace,
 } from "./ui";
 
@@ -29,7 +29,7 @@ export function OrderDetail({ ws, order, run, onClose }: { ws: Workspace; order:
         <StatusChip status={order.status} />
         <span className="chip bg-[var(--mint)] text-[var(--accent-dark)]">{titleCase(order.type)}</span>
         <span className="chip bg-[var(--bg)] text-[var(--dim)]">{order.source === "qr" ? "QR order" : "POS order"}</span>
-        {table && <span className="chip bg-[var(--bg)] text-[var(--dim)]">Table {table.name}</span>}
+        {(table || order.tableId) && <span className="chip bg-[var(--bg)] text-[var(--dim)]">{orderTableLabel(ws.tables, order)}</span>}
         <span className="text-[var(--dim)]">{fmtDateTime(order.createdAt)}</span>
       </div>
       {(order.customerName || order.note) && <p className="mt-2 text-sm text-[var(--dim)]">{order.customerName}{order.customerPhone ? ` · ${order.customerPhone}` : ""}{order.note ? ` · ${order.note}` : ""}</p>}
@@ -387,7 +387,7 @@ export function Kds({ ws, mutate, notify }: { ws: Workspace; mutate: Mutate; not
           return (
             <article key={order.id} className={`card p-4 ${order.priority ? "border-[var(--danger)]" : ""}`}>
               <div className="flex items-center justify-between">
-                <p className="font-extrabold">#{order.orderNo} <span className="text-sm font-medium text-[var(--dim)]">{table ? `Table ${table.name}` : titleCase(order.type)}</span></p>
+                <p className="font-extrabold">#{order.orderNo} <span className="text-sm font-bold text-[var(--accent-dark)]">{orderTableLabel(ws.tables, order)}{table || order.tableId ? ` · ${titleCase(order.type)}` : ""}</span></p>
                 <span className={`tnum chip ${late ? "bg-red-50 text-[var(--danger)]" : "bg-[var(--mint)] text-[var(--accent-dark)]"}`}>{elapsed(order.createdAt)}</span>
               </div>
               <div className="mt-2 flex items-center gap-2"><StatusChip status={order.status} />{order.priority ? <span className="chip bg-red-50 text-[var(--danger)]">Priority</span> : null}<span className="text-xs text-[var(--dim)]">{order.source === "qr" ? "QR" : "POS"}</span></div>
@@ -424,7 +424,7 @@ export function Kds({ ws, mutate, notify }: { ws: Workspace; mutate: Mutate; not
         <Modal title={`KOT · Order #${kot.orderNo}`} onClose={() => setKot(null)}>
           <div className="rounded-xl border border-dashed border-[var(--border)] p-4 text-sm">
             <p className="font-extrabold">KITCHEN ORDER TICKET</p>
-            <p className="text-[var(--dim)]">{ws.tables.find((t) => t.id === kot.tableId)?.name ? `Table ${ws.tables.find((t) => t.id === kot.tableId)?.name}` : titleCase(kot.type)} · {fmtDateTime(kot.createdAt)}</p>
+            <p className="text-[var(--dim)]">{orderTableLabel(ws.tables, kot)} · {titleCase(kot.type)} · {fmtDateTime(kot.createdAt)}</p>
             <ul className="mt-3 space-y-1.5">
               {ws.orderItems.filter((i) => i.orderId === kot.id).map((i) => (
                 <li key={i.id}><strong>{i.qty} × {i.name}</strong>{i.variant ? ` (${i.variant})` : ""}{i.note ? <span className="block text-xs font-semibold">“{i.note}”</span> : null}</li>

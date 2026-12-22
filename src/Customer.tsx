@@ -4,7 +4,7 @@ import { ArrowLeft, CheckCircle2, Minus, Plus, Search, ShoppingBag, Star, Trash2
 import { api } from "./api";
 
 const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) });
-import { Field, Modal, StatusChip, npr, titleCase, type Category, type MenuItem } from "./ui";
+import { Field, Modal, StatusChip, npr, resolveTable, titleCase, type Category, type MenuItem } from "./ui";
 
 interface CartLine { key: string; item: MenuItem; qty: number; variant: string; addons: string[]; note: string; unitPrice: number }
 interface MenuData {
@@ -48,9 +48,10 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
   const service = type === "dine_in" && data ? Math.round(subtotal * data.restaurant.serviceRate / 100) : 0;
   const vat = data ? Math.round((subtotal + service) * data.restaurant.vatRate / 100) : 0;
 
-  const scannedTable = data?.tables.find((t) => t.id === scannedTableId);
+  const scannedTable = data ? resolveTable(data.tables, scannedTableId) : undefined;
   const scannedBranch = data?.branches.find((b) => b.id === scannedBranchId);
   const branchTables = scannedBranch ? (data?.tables.filter((t) => t.branchId === scannedBranch.id) ?? []) : (data?.tables ?? []);
+  useEffect(() => { if (scannedTable && tableId !== scannedTable.id) setTableId(scannedTable.id); }, [scannedTable, tableId]);
   useEffect(() => { if (data && !tableId && branchTables[0]) setTableId(branchTables[0].id); }, [data, tableId, branchTables]);
 
   const addLine = (line: CartLine) => {

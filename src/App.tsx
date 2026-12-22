@@ -13,7 +13,7 @@ import { Dashboard } from "./Dashboard";
 import { MenuManager, Pos, QrCodes } from "./MenuPos";
 import { Kds, Orders, Tables } from "./Ops";
 import { Admin, Inventory, Reports, Settings as SettingsView, Staff } from "./Manage";
-import { Field, Modal, Notice, ROLE_LABELS, npr, titleCase, useNotice, type Order, type Plan, type Workspace } from "./ui";
+import { Field, Modal, Notice, ROLE_LABELS, npr, orderTableLabel, titleCase, useNotice, type Order, type Plan, type Workspace } from "./ui";
 
 interface Bootstrap {
   plans: Plan[];
@@ -302,7 +302,7 @@ export function App() {
       {alerts.length > 0 && (
         <div className="no-print fixed right-3 top-16 z-[70] flex w-[calc(100%-1.5rem)] max-w-sm flex-col gap-2" aria-live="assertive">
           {alerts.map((o) => {
-            const table = ws.tables.find((t) => t.id === o.tableId);
+            const tableLabel = orderTableLabel(ws.tables, o);
             const itemCount = ws.orderItems.filter((i) => i.orderId === o.id).reduce((t, i) => t + i.qty, 0);
             return (
               <div key={o.id} role="alert" className="rounded-2xl border-2 border-[var(--accent)] bg-white p-4 shadow-2xl">
@@ -313,7 +313,7 @@ export function App() {
                   <button type="button" aria-label="Dismiss order alert" onClick={() => setAlerts(alerts.filter((a) => a.id !== o.id))} className="rounded-full p-1 hover:bg-[var(--mint)]"><X size={16} /></button>
                 </div>
                 <p className="mt-1 text-sm text-[var(--dim)]">
-                  {table ? `Table ${table.name}` : titleCase(o.type)} · {o.source === "qr" ? "QR order" : "POS order"} · {itemCount} item{itemCount === 1 ? "" : "s"} · <span className="tnum font-bold text-[var(--text)]">{npr(o.total)}</span>
+                  {tableLabel} · {o.source === "qr" ? "QR order" : "POS order"} · {itemCount} item{itemCount === 1 ? "" : "s"} · <span className="tnum font-bold text-[var(--text)]">{npr(o.total)}</span>
                   {o.customerName ? ` · ${o.customerName}` : ""}
                 </p>
                 <div className="mt-3 flex gap-2">
