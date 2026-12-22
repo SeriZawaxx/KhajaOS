@@ -6,7 +6,7 @@
 // only guest surface and can only create/track its own order.
 import { z } from "zod";
 import { defineAction, type ActionsModule, type Ctx } from "./runtime.js";
-import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, sql } from "drizzle-orm";
 import * as schema from "./schema.js";
 
 type Db = ReturnType<Ctx["db"]>;
@@ -126,9 +126,15 @@ async function createOrder(ctx: Ctx, restaurant: typeof schema.restaurants.$infe
       if (!resolvedBranchId) resolvedBranchId = tbl.branchId;
     }
   }
-  const serviceCharge = type === "dine_in" ? Math.round((subtotal - discount) * restaurant.serviceRate / 100) : 0;
-  const tax = Math.round((subtotal - discount + serviceCharge) * restaurant.vatRate / 100);
-  const total = subtotal - discount + serviceCharge + tax;
+  let serviceCharge = type === "dine_in" ? Math.round((subtotal - discount) * restaurant.serviceRate / 100) : 0;
+  let tax = Math.round((subtotal - discount + serviceCharge) * restaurant.vatRate / 100);
+  let total = subtotal - discount + serviceCharge + tax;
+  if (restaurant.taxInclusive) {
+    // Menu prices already include VAT/service: total stays, portions are shown on the bill.
+    total = subtotal - discount;
+    tax = Math.round(total * restaurant.vatRate / (100 + restaurant.vatRate));
+    serviceCharge = type === "dine_in" ? Math.round((total - tax) * restaurant.serviceRate / (100 + restaurant.serviceRate)) : 0;
+  }
   const existing = await db.select({ orderNo: schema.orders.orderNo }).from(schema.orders).where(eq(schema.orders.restaurantId, restaurant.id));
   const orderNo = existing.reduce((m, o) => Math.max(m, o.orderNo), 1000) + 1;
   const [order] = await db.insert(schema.orders).values({
@@ -255,6 +261,46 @@ export const Actions = {
     },
   }),
 
+  changePassword: defineAction({
+    description: "Changes the signed-in user's password after verifying the current one.",
+    request: z.object({ token: z.string(), currentPassword: z.string().min(1).max(72), newPassword: z.string().min(8).max(72) }),
+    response: z.any(),
+    async handler(ctx, args) {
+      const user = await authUser(ctx, args.token);
+      if (!user) throw new Error("Please log in again.");
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.select().from(schema.users).where(eq(schema.users.id, user.id));
+      if (!row || (await hashPw(args.currentPassword, row.salt)) !== row.passwordHash) throw new Error("Current password is incorrect.");
+      const salt = crypto.randomUUID();
+      await db.update(schema.users).set({ salt, passwordHash: await hashPw(args.newPassword, salt) }).where(eq(schema.users.id, user.id));
+      return { ok: true };
+    },
+  }),
+  updateAccountName: defineAction({
+    description: "Updates the signed-in user's display name.",
+    request: z.object({ token: z.string(), name: z.string().trim().min(1).max(80) }),
+    response: z.any(),
+    async handler(ctx, args) {
+      const user = await authUser(ctx, args.token);
+      if (!user) throw new Error("Please log in again.");
+      const db = ctx.db<typeof schema>();
+      await db.update(schema.users).set({ name: args.name }).where(eq(schema.users.id, user.id));
+      await db.update(schema.members).set({ name: args.name }).where(eq(schema.members.userId, user.id));
+      return { ok: true };
+    },
+  }),
+  waiterCall: defineAction({
+    description: "Guest at a table calls a waiter; staff see it in the audit/alert feed.",
+    request: z.object({ slug: z.string().trim().min(1).max(80), tableId: z.string().max(80).default("") }),
+    response: z.any(),
+    async handler(ctx, args) {
+      const db = ctx.db<typeof schema>();
+      const [restaurant] = await db.select().from(schema.restaurants).where(eq(schema.restaurants.slug, args.slug.toLowerCase()));
+      if (!restaurant) throw new Error("Restaurant not found.");
+      await audit(db, restaurant.id, "Guest (QR)", "waiter.call", args.tableId || "table");
+      return { ok: true };
+    },
+  }),
   logout: defineAction({
     description: "Ends the current session.",
     request: z.object({ token: z.string() }),
@@ -407,6 +453,10 @@ export const Actions = {
             name: s(p, "name", restaurant.name), city: s(p, "city"), phone: s(p, "phone"), email: s(p, "email"),
             pan: s(p, "pan"), vatRate: n(p, "vatRate", restaurant.vatRate), serviceRate: n(p, "serviceRate", restaurant.serviceRate),
             publicUrl: s(p, "publicUrl").replace(/\/$/, ""),
+            logoUrl: s(p, "logoUrl", restaurant.logoUrl), website: s(p, "website", restaurant.website),
+            address: s(p, "address", restaurant.address), paymentQrUrl: s(p, "paymentQrUrl", restaurant.paymentQrUrl),
+            paymentMode: s(p, "paymentMode", restaurant.paymentMode) === "dynamic" ? "dynamic" : "static",
+            taxInclusive: p.taxInclusive === undefined ? restaurant.taxInclusive : (n(p, "taxInclusive") ? 1 : 0),
           }).where(eq(schema.restaurants.id, rid));
           await audit(db, rid, user.name, "restaurant.updated", "");
           break;
@@ -742,7 +792,7 @@ export const Actions = {
         db.select().from(schema.tables).where(eq(schema.tables.restaurantId, restaurant.id)),
       ]);
       return {
-        restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug, city: restaurant.city, phone: restaurant.phone, serviceRate: restaurant.serviceRate, vatRate: restaurant.vatRate },
+        restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug, city: restaurant.city, phone: restaurant.phone, serviceRate: restaurant.serviceRate, vatRate: restaurant.vatRate, logoUrl: restaurant.logoUrl, paymentQrUrl: restaurant.paymentMode === "static" ? restaurant.paymentQrUrl : "" },
         categories: cats.filter((c) => c.active),
         items: items.filter((i) => i.available).map((i) => ({ ...i, variants: parseJson(i.variants), addons: parseJson(i.addons) })),
         branches: branchRows, tables: tableRows.map((t) => ({ id: t.id, name: t.name, branchId: t.branchId, status: t.status, receiveOrders: t.receiveOrders })),
@@ -842,6 +892,13 @@ export const Actions = {
     response: z.any(),
     async handler(ctx) {
       const db = ctx.db<typeof schema>();
+      // Idempotent column migrations for databases created before these fields.
+      await db.execute(sql`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS logo_url text NOT NULL DEFAULT ''`);
+      await db.execute(sql`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS website text NOT NULL DEFAULT ''`);
+      await db.execute(sql`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS address text NOT NULL DEFAULT ''`);
+      await db.execute(sql`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS payment_qr_url text NOT NULL DEFAULT ''`);
+      await db.execute(sql`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS payment_mode text NOT NULL DEFAULT 'static'`);
+      await db.execute(sql`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS tax_inclusive integer NOT NULL DEFAULT 0`);
       const existing = await db.select().from(schema.plans);
       if (existing.length) {
         // Rotate any previously-seeded demo passwords to generated ones and

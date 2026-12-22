@@ -32,6 +32,10 @@ export const restaurants = pgTable("restaurants", {
   serviceRate: doublePrecision("service_rate").notNull().default(10), currency: text("currency").notNull().default("NPR"),
   status: text("status").notNull().default("active"), // active | suspended
   publicUrl: text("public_url").notNull().default(""),
+  logoUrl: text("logo_url").notNull().default(""), website: text("website").notNull().default(""),
+  address: text("address").notNull().default(""), paymentQrUrl: text("payment_qr_url").notNull().default(""),
+  paymentMode: text("payment_mode").notNull().default("static"), // static | dynamic
+  taxInclusive: integer("tax_inclusive").notNull().default(0),
   planId: text("plan_id").notNull().default(""), subscriptionStatus: text("subscription_status").notNull().default("trial"),
   trialEndsAt: bigint("trial_ends_at", { mode: "number" }).notNull().default(0), isDemo: integer("is_demo").notNull().default(0),
   createdAt: ts("created_at"),

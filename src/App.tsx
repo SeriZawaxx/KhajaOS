@@ -72,12 +72,14 @@ export function App() {
   const [soundOn, setSoundOn] = useState(() => localStorage.getItem("khaja-sound") !== "off");
   const seenOrders = useRef<Set<string> | null>(null);
   const audioCtx = useRef<AudioContext | null>(null);
-  const playAlertSound = () => {
+  const playAlertSound = (kind: "order" | "waiter" = "order") => {
+    const custom = localStorage.getItem(kind === "order" ? "khaja-sound-order" : "khaja-sound-waiter");
+    if (custom) { void new Audio(custom).play().catch(() => undefined); return; }
     try {
       audioCtx.current ??= new AudioContext();
       const ctx = audioCtx.current;
       void ctx.resume();
-      [880, 1174, 880].forEach((freq, i) => {
+      (kind === "order" ? [880, 1174, 880] : [660, 880]).forEach((freq, i) => {
         const osc = ctx.createOscillator(); const gain = ctx.createGain();
         osc.type = "sine"; osc.frequency.value = freq;
         gain.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.22);
@@ -93,7 +95,7 @@ export function App() {
     queryKey: ["workspace", token, restaurantId],
     queryFn: async () => (await api.getWorkspace({ token, restaurantId })) as Workspace,
     enabled: !!token,
-    refetchInterval: 5000,
+    refetchInterval: (() => { try { return JSON.parse(localStorage.getItem("khaja-prefs") ?? "{}").autoRefresh === false ? false : 5000; } catch { return 5000; } })(),
     retry: false,
   });
   const ws = workspace.data;
@@ -112,6 +114,20 @@ export function App() {
     if (fresh.length) {
       setAlerts((prev) => [...fresh, ...prev].slice(0, 5));
       if (soundOn) playAlertSound();
+      try {
+        const prefs = JSON.parse(localStorage.getItem("khaja-prefs") ?? "{}");
+        if (prefs.autoPrintKot) {
+          fresh.forEach((o) => {
+            const lines = ws.orderItems.filter((i) => i.orderId === o.id);
+            for (let copy = 0; copy < Math.max(1, Math.min(5, prefs.copies ?? 1)); copy++) {
+              const w = window.open("", "_blank", "width=420,height=560");
+              if (!w) break;
+              w.document.write(`<!doctype html><html><head><title>KOT #${o.orderNo}</title><style>body{font-family:ui-monospace,monospace;margin:16px}h1{text-align:center;font-size:18px}</style></head><body><h1>KOT / BOT</h1><p>Order #${o.orderNo} · ${orderTableLabel(ws.tables, o)}</p>${lines.map((i) => `<p><strong>${i.qty} × ${i.name}</strong>${i.variant ? ` (${i.variant})` : ""} · ${i.station}</p>`).join("")}<script>window.onload=()=>window.print()<\/script></body></html>`);
+              w.document.close();
+            }
+          });
+        }
+      } catch { /* printing is best-effort */ }
       if (typeof Notification !== "undefined" && Notification.permission === "granted") {
         fresh.forEach((o) => { try { new Notification(`New order #${o.orderNo}`, { body: `${titleCase(o.type)} · ${npr(o.total)}` }); } catch { /* ignore */ } });
       }
@@ -123,6 +139,20 @@ export function App() {
     const t = window.setTimeout(() => setAlerts((prev) => prev.slice(0, -1)), 15000);
     return () => window.clearTimeout(t);
   }, [alerts]);
+  const seenWaiterCalls = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!ws) return;
+    const calls = ws.auditLogs.filter((a) => a.action === "waiter.call");
+    if (seenWaiterCalls.current === null) { seenWaiterCalls.current = new Set(calls.map((c) => c.id)); return; }
+    const fresh = calls.filter((c) => !seenWaiterCalls.current?.has(c.id));
+    calls.forEach((c) => seenWaiterCalls.current?.add(c.id));
+    if (fresh.length) {
+      const table = ws.tables.find((x) => x.id === fresh[0]?.detail);
+      notify(`🔔 Waiter called${table ? ` at Table ${table.name.replace(/^T(?=\d)/i, "")}` : ""}`);
+      if (soundOn) playAlertSound("waiter");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ws?.auditLogs]);
   useEffect(() => {
     const unlock = () => {
       try {
@@ -307,7 +337,7 @@ export function App() {
               {effectiveView === "inventory" && <Inventory ws={ws} mutate={mutate} notify={notify} />}
               {effectiveView === "staff" && <Staff ws={ws} mutate={mutate} notify={notify} />}
               {effectiveView === "reports" && <Reports ws={ws} branchId={branchId} />}
-              {effectiveView === "settings" && <SettingsView ws={ws} mutate={mutate} notify={notify} />}
+              {effectiveView === "settings" && <SettingsView ws={ws} mutate={mutate} notify={notify} token={token} onLogout={() => logout.mutate()} />}
               {effectiveView === "admin" && <Admin token={token} mutate={mutate} notify={notify} />}
             </Suspense>
           )}

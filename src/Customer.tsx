@@ -8,7 +8,7 @@ import { Field, Modal, StatusChip, npr, resolveTable, titleCase, type Category, 
 
 interface CartLine { key: string; item: MenuItem; qty: number; variant: string; addons: string[]; note: string; unitPrice: number }
 interface MenuData {
-  restaurant: { id: string; name: string; slug: string; city: string; phone: string; serviceRate: number; vatRate: number };
+  restaurant: { id: string; name: string; slug: string; city: string; phone: string; serviceRate: number; vatRate: number; logoUrl?: string; paymentQrUrl?: string };
   categories: Category[]; items: MenuItem[];
   branches: { id: string; name: string }[]; tables: { id: string; name: string; branchId: string; status: string; receiveOrders: number }[];
 }
@@ -99,7 +99,12 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
     <div className="mx-auto min-h-screen max-w-2xl pb-28">
       <header className="bg-[var(--accent-dark)] px-4 pb-6 pt-safe text-white">
         <button type="button" onClick={onBack} className="mt-3 flex items-center gap-1 text-sm font-medium text-emerald-100"><ArrowLeft size={16} /> KhajaOS</button>
-        <h1 className="mt-3 text-3xl font-extrabold">{data.restaurant.name}</h1>
+        <div className="mt-3 flex items-center gap-3">
+          {data.restaurant.logoUrl
+            ? <img src={data.restaurant.logoUrl} alt={`${data.restaurant.name} logo`} className="h-14 w-14 rounded-2xl bg-white object-cover" />
+            : <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-2xl font-extrabold text-[var(--accent-dark)]">{data.restaurant.name.slice(0, 1)}</div>}
+          <h1 className="text-3xl font-extrabold">{data.restaurant.name}</h1>
+        </div>
         <p className="mt-1 text-sm text-emerald-100">{data.restaurant.city}{data.restaurant.phone ? ` · ${data.restaurant.phone}` : ""} · Menu code: {data.restaurant.slug}</p>
         {!scannedTable && scannedBranch && (
           <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-extrabold text-[var(--accent-dark)]">
@@ -115,6 +120,12 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
           <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-extrabold text-[var(--accent-dark)]">
             Table {scannedTable.name} — you are ordering for this table
           </p>
+        )}
+        {scannedTable && (
+          <button type="button" className="mt-3 ml-2 inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-sm font-bold text-white"
+            onClick={async () => { try { await api.waiterCall({ slug, tableId: scannedTable.id }); setError("Waiter called — someone will come to your table."); } catch { setError("Could not call a waiter. Please wave to staff."); } }}>
+            🔔 Call waiter
+          </button>
         )}
         {orderingPaused && (
           <p role="alert" className="mt-3 rounded-xl bg-amber-100 px-4 py-3 text-sm font-bold text-amber-900">
@@ -145,6 +156,13 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
             {tracked.items.map((i, idx) => <li key={idx} className="flex justify-between"><span>{i.qty} × {i.name}{i.variant ? ` (${i.variant})` : ""}</span><span className="text-[var(--dim)]">{titleCase(i.status)}</span></li>)}
           </ul>
           <p className="tnum mt-3 text-sm font-bold">Total {npr(tracked.order.total)}{tracked.order.paidPaisa >= tracked.order.total ? " · Paid" : " · Pay at counter or to your waiter"}</p>
+          {tracked.order.paidPaisa < tracked.order.total && data.restaurant.paymentQrUrl && (
+            <div className="mt-3 rounded-2xl border border-[var(--border)] p-4 text-center">
+              <p className="text-sm font-extrabold">SCAN TO PAY · {npr(tracked.order.total - tracked.order.paidPaisa)}</p>
+              <img src={data.restaurant.paymentQrUrl} alt="Restaurant payment QR" className="mx-auto mt-2 h-44 w-44 rounded-xl object-contain" />
+              <p className="mt-2 text-xs text-[var(--dim)]">Open your payment app (eSewa / Khalti / FonePay / banking) and scan this QR.</p>
+            </div>
+          )}
           {!feedbackSent ? (
             <div className="mt-4 border-t border-[var(--border)] pt-4">
               <p className="text-sm font-semibold">How was your experience?</p>

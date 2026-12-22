@@ -15,7 +15,7 @@ export interface Api {
   bootstrap: ApiFn; register: ApiFn; login: ApiFn; logout: ApiFn;
   getWorkspace: ApiFn; mutate: ApiFn; uploadImage: ApiFn; customerMenu: ApiFn;
   guestOrder: ApiFn; trackOrder: ApiFn; submitFeedback: ApiFn; bookDemo: ApiFn;
-  getAdmin: ApiFn; seedDemo: ApiFn;
+  getAdmin: ApiFn; seedDemo: ApiFn; changePassword: ApiFn; updateAccountName: ApiFn; waiterCall: ApiFn;
 }
 export const api = new Proxy(
   {},

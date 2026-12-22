@@ -50,6 +50,8 @@ create table if not exists restaurants (
   currency text not null default 'NPR',
   status text not null default 'active',
   public_url text not null default '',
+  logo_url text not null default '', website text not null default '', address text not null default '',
+  payment_qr_url text not null default '', payment_mode text not null default 'static', tax_inclusive integer not null default 0,
   plan_id text not null default '',
   subscription_status text not null default 'trial',
   trial_ends_at bigint not null default 0,

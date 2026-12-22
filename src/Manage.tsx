@@ -433,98 +433,414 @@ export function Reports({ ws, branchId }: { ws: Workspace; branchId: string }) {
   );
 }
 
-export function Settings({ ws, mutate, notify }: { ws: Workspace; mutate: Mutate; notify: (m: string) => void }) {
+const PREF_KEY = "khaja-prefs";
+interface Prefs { fullScreen: boolean; compact: boolean; sound: boolean; autoRefresh: boolean; language: string; autoPrintKot: boolean; copies: number; printer: string }
+const loadPrefs = (): Prefs => {
+  try { return { fullScreen: false, compact: false, sound: localStorage.getItem("khaja-sound") !== "off", autoRefresh: true, language: "English", autoPrintKot: false, copies: 1, printer: "", ...JSON.parse(localStorage.getItem(PREF_KEY) ?? "{}") }; }
+  catch { return { fullScreen: false, compact: false, sound: true, autoRefresh: true, language: "English", autoPrintKot: false, copies: 1, printer: "" }; }
+};
+function Toggle({ label, hint, checked, onChange }: { label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-3">
+      <div><p className="text-sm font-bold">{label}</p><p className="text-xs text-[var(--dim)]">{hint}</p></div>
+      <button type="button" role="switch" aria-checked={checked} aria-label={label} onClick={() => onChange(!checked)}
+        className={`relative h-7 w-12 shrink-0 rounded-full transition-colors ${checked ? "bg-[var(--accent)]" : "bg-[var(--border)]"}`}>
+        <span className={`absolute top-0.5 h-6 w-6 rounded-full bg-white shadow transition-all ${checked ? "left-[22px]" : "left-0.5"}`} />
+      </button>
+    </div>
+  );
+}
+const fileToDataUrl = (file: File, maxMb: number) => new Promise<string>((resolve, reject) => {
+  if (file.size > maxMb * 1024 * 1024) { reject(new Error(`File is larger than ${maxMb}MB.`)); return; }
+  const r = new FileReader(); r.onload = () => resolve(String(r.result)); r.onerror = () => reject(new Error("Could not read file.")); r.readAsDataURL(file);
+});
+function playChime(kind: "order" | "waiter") {
+  const custom = localStorage.getItem(kind === "order" ? "khaja-sound-order" : "khaja-sound-waiter");
+  if (custom) { void new Audio(custom).play().catch(() => undefined); return; }
+  try {
+    const ctx = new AudioContext();
+    (kind === "order" ? [880, 1174, 880] : [660, 880]).forEach((freq, i) => {
+      const osc = ctx.createOscillator(); const gain = ctx.createGain();
+      osc.type = "sine"; osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.12, ctx.currentTime + i * 0.22);
+      gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.22 + 0.2);
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(ctx.currentTime + i * 0.22); osc.stop(ctx.currentTime + i * 0.22 + 0.22);
+    });
+  } catch { /* best effort */ }
+}
+
+export function Settings({ ws, mutate, notify, token, onLogout }: { ws: Workspace; mutate: Mutate; notify: (m: string) => void; token?: string; onLogout?: () => void }) {
   const [error, setError] = useState("");
   const run = useRun(mutate, notify, setError);
   const r = ws.restaurant;
-  const [form, setForm] = useState({ name: r?.name ?? "", city: r?.city ?? "", phone: r?.phone ?? "", email: r?.email ?? "", pan: r?.pan ?? "", vatRate: String(r?.vatRate ?? 13), serviceRate: String(r?.serviceRate ?? 10), publicUrl: r?.publicUrl ?? "" });
+  const [tab, setTab] = useState<"restaurant" | "subscription" | "preferences" | "security">("restaurant");
+  const [form, setForm] = useState({
+    name: r?.name ?? "", city: r?.city ?? "", phone: r?.phone ?? "", email: r?.email ?? "", pan: r?.pan ?? "",
+    vatRate: String(r?.vatRate ?? 13), serviceRate: String(r?.serviceRate ?? 10), publicUrl: r?.publicUrl ?? "",
+    logoUrl: r?.logoUrl ?? "", website: r?.website ?? "", address: r?.address ?? "",
+    paymentQrUrl: r?.paymentQrUrl ?? "", paymentMode: r?.paymentMode ?? "static",
+  });
   const [branchForm, setBranchForm] = useState<{ id: string; name: string; address: string; phone: string } | null>(null);
+  const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
+  const [chargeVat, setChargeVat] = useState((r?.vatRate ?? 13) > 0);
+  const [chargeService, setChargeService] = useState((r?.serviceRate ?? 10) > 0);
+  const [taxInclusive, setTaxInclusive] = useState(!!r?.taxInclusive);
+  const [ownerName, setOwnerName] = useState(ws.user.name);
+  const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
   const currentPlan = ws.plans.find((p) => p.id === r?.planId);
+  const trialDaysLeft = r?.trialEndsAt ? Math.max(0, Math.ceil((r.trialEndsAt - Date.now()) / 86400000)) : 0;
+
+  const savePrefs = (next: Prefs) => {
+    setPrefs(next);
+    localStorage.setItem(PREF_KEY, JSON.stringify(next));
+    localStorage.setItem("khaja-sound", next.sound ? "on" : "off");
+    document.documentElement.style.fontSize = next.compact ? "14px" : "";
+    if (next.fullScreen && !document.fullscreenElement) void document.documentElement.requestFullscreen().catch(() => undefined);
+    if (!next.fullScreen && document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+  };
+  const saveProfile = (msg: string) => run("restaurant.update", {
+    ...form,
+    vatRate: chargeVat ? parseFloat(form.vatRate || "13") : 0,
+    serviceRate: chargeService ? parseFloat(form.serviceRate || "10") : 0,
+    taxInclusive: taxInclusive ? 1 : 0,
+  }, msg);
+  const uploadImage = async (file: File, field: "logoUrl" | "paymentQrUrl") => {
+    try { const url = await fileToDataUrl(file, 2); setForm((f) => ({ ...f, [field]: url })); notify("Image ready — press Save to apply."); }
+    catch (e) { setError(e instanceof Error ? e.message : "Upload failed."); }
+  };
+  const uploadSound = async (file: File, kind: "order" | "waiter") => {
+    try {
+      const url = await fileToDataUrl(file, 1);
+      localStorage.setItem(kind === "order" ? "khaja-sound-order" : "khaja-sound-waiter", url);
+      notify("Custom sound saved on this device.");
+    } catch (e) { setError(e instanceof Error ? e.message : "Upload failed."); }
+  };
+  const testKot = () => {
+    const w = window.open("", "_blank", "width=420,height=520");
+    if (!w) return;
+    w.document.write(`<!doctype html><html><head><title>Test KOT</title><style>body{font-family:ui-monospace,monospace;margin:16px}h1{text-align:center;font-size:18px}</style></head><body><h1>KOT / BOT — TEST</h1><p>${r?.name ?? "KhajaOS"} · ${new Date().toLocaleString()}</p><p><strong>1 × Test Item</strong> · Kitchen</p><p>Printer: ${prefs.printer || "default"} · Copies: ${prefs.copies}</p><script>window.onload=()=>window.print()<\/script></body></html>`);
+    w.document.close();
+  };
+
+  const tabs = [
+    { id: "restaurant" as const, label: "Restaurant" },
+    { id: "subscription" as const, label: "Subscription" },
+    { id: "preferences" as const, label: "Preferences" },
+    { id: "security" as const, label: "Security" },
+  ];
+
   return (
     <div className="space-y-5">
+      <div>
+        <h2 className="text-2xl font-extrabold">Settings</h2>
+        <p className="mt-0.5 text-sm text-[var(--dim)]">Manage your restaurant and account settings.</p>
+      </div>
       <ErrorBar error={error} />
-      <section className="card p-5">
-        <h3 className="font-extrabold">Restaurant profile</h3>
-        <p className="text-sm text-[var(--dim)]">Public menu code: <strong className="text-[var(--accent-dark)]">{r?.slug}</strong>{r?.isDemo ? " · Demo restaurant" : ""}</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {(["name", "city", "phone", "email", "pan"] as const).map((k) => (
-            <Field key={k} label={k === "pan" ? "PAN / VAT number" : titleCase(k)}>
-              <input aria-label={k} className="inp" value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
-            </Field>
-          ))}
-          <Field label="VAT rate %"><input aria-label="VAT rate" type="number" step="0.1" className="inp" value={form.vatRate} onChange={(e) => setForm({ ...form, vatRate: e.target.value })} /></Field>
-          <Field label="Service charge %"><input aria-label="Service charge rate" type="number" step="0.1" className="inp" value={form.serviceRate} onChange={(e) => setForm({ ...form, serviceRate: e.target.value })} /></Field>
-          <div className="sm:col-span-2">
-            <Field label="Public menu URL (for scannable table QR codes)">
-              <input aria-label="Public menu URL" className="inp" placeholder="https://your-restaurant.netlify.app" value={form.publicUrl} onChange={(e) => setForm({ ...form, publicUrl: e.target.value })} />
-            </Field>
-            <p className="mt-1 text-xs text-[var(--dim)]">When KhajaOS runs on your own domain, table QR codes encode this address with the table attached, so a guest scan opens your menu set to their table.</p>
-          </div>
-        </div>
-        <button type="button" className="btn btn-primary mt-4" onClick={() => run("restaurant.update", { ...form, vatRate: parseFloat(form.vatRate || "13"), serviceRate: parseFloat(form.serviceRate || "10") }, "Restaurant profile saved.")}>Save profile</button>
-        <p className="mt-3 text-xs text-[var(--dim)]">VAT/PAN invoice fields are prepared for future IRD/CBMS integration. KhajaOS does not claim regulatory certification.</p>
-      </section>
+      <div className="card flex flex-wrap gap-1 p-1.5">
+        {tabs.map((t) => (
+          <button key={t.id} type="button" onClick={() => setTab(t.id)}
+            className={`rounded-xl px-4 py-2 text-sm font-bold ${tab === t.id ? "bg-[var(--mint)] text-[var(--accent-dark)]" : "text-[var(--dim)] hover:bg-[var(--bg)]"}`}>
+            {t.label}
+          </button>
+        ))}
+      </div>
 
-      <section className="card p-5">
-        <div className="flex items-center justify-between">
-          <h3 className="font-extrabold">Branches</h3>
-          <button type="button" className="btn btn-ghost" onClick={() => setBranchForm({ id: "", name: "", address: "", phone: "" })}><Plus size={15} /> Add branch</button>
-        </div>
-        <ul className="mt-3 divide-y divide-[var(--border)]">
-          {ws.branches.map((b) => (
-            <li key={b.id} className="flex items-center justify-between py-3 text-sm">
-              <span><strong>{b.name}</strong> <span className="text-[var(--dim)]">{b.address} {b.phone}</span></span>
-              <span className="flex gap-1">
-                <button type="button" aria-label={`Edit branch ${b.name}`} className="btn btn-ghost px-2.5" onClick={() => setBranchForm(b)}><Pencil size={15} /></button>
-                <button type="button" aria-label={`Delete branch ${b.name}`} className="btn btn-danger px-2.5" onClick={() => run("branch.delete", { id: b.id }, "Branch deleted.")}><Trash2 size={15} /></button>
-              </span>
-            </li>
-          ))}
-        </ul>
-        {currentPlan && <p className="text-sm text-[var(--dim)]">Your {currentPlan.name} plan includes up to {currentPlan.branchLimit} branch(es).</p>}
-      </section>
+      {tab === "restaurant" && (
+        <>
+          <section className="card p-5">
+            <h3 className="font-extrabold">Restaurant Logo</h3>
+            <div className="mt-4 flex items-center gap-4">
+              <div className="relative">
+                {form.logoUrl
+                  ? <img src={form.logoUrl} alt="Restaurant logo" className="h-20 w-20 rounded-full object-cover" />
+                  : <div className="flex h-20 w-20 items-center justify-center rounded-full bg-[var(--accent)] text-3xl font-extrabold text-white">{(form.name || "R").slice(0, 1)}</div>}
+                <label className="absolute -bottom-1 -right-1 flex h-7 w-7 cursor-pointer items-center justify-center rounded-full bg-[var(--accent-dark)] text-white" aria-label="Upload logo">
+                  <Plus size={15} />
+                  <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label="Logo file" onChange={(e) => e.target.files?.[0] && void uploadImage(e.target.files[0], "logoUrl")} />
+                </label>
+              </div>
+              <div>
+                <p className="font-bold">Restaurant Logo</p>
+                <p className="text-sm text-[var(--dim)]">This logo appears on the customer menu page. PNG, JPG or WebP, max 2MB.</p>
+              </div>
+            </div>
+          </section>
 
-      <section className="card p-5">
-        <h3 className="font-extrabold">Subscription</h3>
-        <p className="mt-1 text-sm text-[var(--dim)]">
-          Current plan: <strong className="text-[var(--text)]">{currentPlan?.name ?? "None"}</strong> · <StatusChip status={r?.subscriptionStatus ?? "trial"} />
-          {r?.trialEndsAt ? ` · until ${fmtDate(r.trialEndsAt)}` : ""}
-        </p>
-        <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-          {ws.plans.map((plan) => (
-            <div key={plan.id} className={`rounded-2xl border p-4 ${plan.id === r?.planId ? "border-[var(--accent)]" : "border-[var(--border)]"}`}>
-              <p className="font-extrabold">{plan.name}</p>
-              <p className="tnum mt-1 text-xl font-extrabold">{plan.pricePaisa ? npr(plan.pricePaisa) : "Custom"}<span className="text-sm font-medium text-[var(--dim)]">{plan.pricePaisa ? `/${plan.period}` : ""}</span></p>
-              <ul className="mt-2 space-y-1 text-[13px] text-[var(--dim)]">{plan.features.map((f) => <li key={f}>✓ {f}</li>)}</ul>
-              <button type="button" disabled={plan.id === r?.planId} className={`btn mt-3 w-full ${plan.id === r?.planId ? "btn-ghost" : "btn-primary"}`}
-                onClick={() => run("subscription.choose", { planId: plan.id }, `${plan.name} selected. Payment is due via eSewa/Khalti/Fonepay once gateway billing is enabled — nothing was charged.`)}>
-                {plan.id === r?.planId ? "Current plan" : "Choose plan"}
+          <section className="card p-5">
+            <h3 className="font-extrabold">Restaurant Details</h3>
+            <p className="text-sm text-[var(--dim)]">Public menu code: <strong className="text-[var(--accent-dark)]">{r?.slug}</strong>{r?.isDemo ? " · Demo restaurant" : ""}</p>
+            <div className="mt-4 space-y-3">
+              <Field label="Restaurant Name"><input aria-label="Restaurant Name" className="inp" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></Field>
+              <Field label="Restaurant Email"><input aria-label="Restaurant Email" className="inp" placeholder="restaurant@example.com" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></Field>
+              <Field label="Restaurant Phone *"><input aria-label="Restaurant Phone" className="inp" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></Field>
+              <Field label="Website"><input aria-label="Website" className="inp" placeholder="https://yourrestaurant.com" value={form.website} onChange={(e) => setForm({ ...form, website: e.target.value })} /></Field>
+              <Field label="Restaurant Address"><textarea aria-label="Restaurant Address" className="inp" rows={2} value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} /></Field>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Field label="City"><input aria-label="City" className="inp" value={form.city} onChange={(e) => setForm({ ...form, city: e.target.value })} /></Field>
+                <Field label="PAN / VAT number"><input aria-label="PAN" className="inp" value={form.pan} onChange={(e) => setForm({ ...form, pan: e.target.value })} /></Field>
+                <Field label="Public menu URL"><input aria-label="Public menu URL" className="inp" placeholder="https://khajaos.vercel.app" value={form.publicUrl} onChange={(e) => setForm({ ...form, publicUrl: e.target.value })} /></Field>
+              </div>
+            </div>
+            <button type="button" className="btn btn-primary mt-4" onClick={() => void saveProfile("Restaurant details saved.")}>Save Details</button>
+            <p className="mt-3 text-xs text-[var(--dim)]">VAT/PAN invoice fields are prepared for future IRD/CBMS integration. KhajaOS does not claim regulatory certification.</p>
+          </section>
+
+          <section className="card p-5">
+            <div className="flex items-center justify-between">
+              <h3 className="font-extrabold">Payment Configuration</h3>
+              <span className="chip bg-[var(--mint)] font-bold text-[var(--accent-dark)]">{form.paymentMode === "static" ? "STATIC QR" : "DYNAMIC QR"}</span>
+            </div>
+            <p className="mt-1 text-sm text-[var(--dim)]">Choose how customers pay their bill. You can switch modes anytime.</p>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <button type="button" onClick={() => setForm({ ...form, paymentMode: "static" })}
+                className={`rounded-2xl border-2 p-4 text-left ${form.paymentMode === "static" ? "border-[var(--accent)] bg-[var(--mint)]/40" : "border-[var(--border)]"}`}>
+                <p className="font-extrabold">◎ Static QR</p>
+                <p className="mt-1 text-sm text-[var(--dim)]">Upload a fixed merchant QR. Customers scan and pay; staff confirm manually.</p>
+              </button>
+              <button type="button" onClick={() => setForm({ ...form, paymentMode: "dynamic" })}
+                className={`rounded-2xl border-2 p-4 text-left ${form.paymentMode === "dynamic" ? "border-[var(--accent)] bg-[var(--mint)]/40" : "border-[var(--border)]"}`}>
+                <p className="font-extrabold">⚡ Dynamic QR API</p>
+                <p className="mt-1 text-sm text-[var(--dim)]">Generate a QR with the exact bill amount and order reference via a payment provider. Needs merchant API credentials — until connected, bills use the static QR.</p>
               </button>
             </div>
-          ))}
-        </div>
-        <p className="mt-3 text-xs text-[var(--dim)]">eSewa, Khalti and Fonepay gateway billing architecture is prepared. Until merchant integration is live, plan changes never simulate a successful payment — the KhajaOS team records payments actually received.</p>
-        <h4 className="mt-5 text-sm font-bold">Billing history</h4>
-        <ul className="mt-2 space-y-1.5 text-sm">
-          {ws.subscriptions.map((s) => (
-            <li key={s.id} className="flex flex-wrap justify-between gap-2">
-              <span>{ws.plans.find((p) => p.id === s.planId)?.name ?? "Plan"} · {titleCase(s.status)}{s.method ? ` · ${s.method}` : ""}</span>
-              <span className="tnum font-semibold">{s.amountPaisa ? npr(s.amountPaisa) : "—"}</span>
-              <span className="text-[var(--dim)]">{fmtDate(s.startsAt)}{s.endsAt ? ` → ${fmtDate(s.endsAt)}` : ""}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+            <p className="mt-4 text-sm text-[var(--dim)]">Upload your eSewa, Khalti, FonePay or bank merchant QR. It will be shown on every order's bill and in the guest QR Pay popup, with the order amount printed above it so the customer can scan and pay.</p>
+            <div className="mt-3 flex flex-wrap items-start gap-4">
+              <div className="flex h-36 w-36 items-center justify-center rounded-2xl border-2 border-dashed border-[var(--border)] bg-[var(--bg)] p-2 text-center">
+                {form.paymentQrUrl
+                  ? <img src={form.paymentQrUrl} alt="Merchant payment QR" className="max-h-full max-w-full rounded-lg object-contain" />
+                  : <span className="text-xs text-[var(--dim)]">No QR uploaded yet</span>}
+              </div>
+              <div className="space-y-2">
+                <label className="btn btn-primary cursor-pointer">
+                  Upload QR
+                  <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" aria-label="Payment QR file" onChange={(e) => e.target.files?.[0] && void uploadImage(e.target.files[0], "paymentQrUrl")} />
+                </label>
+                <p className="max-w-sm text-xs text-[var(--dim)]">Admin password required for any QR change in production. PNG, JPG, GIF or WebP. Max 2MB. Use a screenshot of your merchant QR.</p>
+                {form.paymentQrUrl && <button type="button" className="btn btn-danger px-3 py-1.5 text-[13px]" onClick={() => setForm({ ...form, paymentQrUrl: "" })}>Remove QR</button>}
+              </div>
+            </div>
+            <div className="mt-5 flex justify-end">
+              <button type="button" className="btn btn-primary px-5 py-2.5" onClick={() => void saveProfile("Payment settings saved.")}>Save Payment Settings</button>
+            </div>
+          </section>
 
-      <section className="card p-5">
-        <h3 className="font-extrabold">Customer feedback</h3>
-        <ul className="mt-3 space-y-2.5 text-sm">
-          {ws.feedback.slice(0, 10).map((f) => (
-            <li key={f.id}><span className="font-bold text-[var(--warn)]">{"★".repeat(f.rating)}{"☆".repeat(5 - f.rating)}</span> <strong>{f.name}</strong> <span className="text-[var(--dim)]">{f.comment} · {fmtDate(f.createdAt)}</span></li>
+          <section className="card p-5">
+            <div className="flex items-center justify-between">
+              <h3 className="font-extrabold">Branches</h3>
+              <button type="button" className="btn btn-ghost" onClick={() => setBranchForm({ id: "", name: "", address: "", phone: "" })}><Plus size={15} /> Add branch</button>
+            </div>
+            <ul className="mt-3 divide-y divide-[var(--border)]">
+              {ws.branches.map((b) => (
+                <li key={b.id} className="flex items-center justify-between py-3 text-sm">
+                  <span><strong>{b.name}</strong> <span className="text-[var(--dim)]">{b.address} {b.phone}</span></span>
+                  <span className="flex gap-1">
+                    <button type="button" aria-label={`Edit branch ${b.name}`} className="btn btn-ghost px-2.5" onClick={() => setBranchForm(b)}><Pencil size={15} /></button>
+                    <button type="button" aria-label={`Delete branch ${b.name}`} className="btn btn-danger px-2.5" onClick={() => run("branch.delete", { id: b.id }, "Branch deleted.")}><Trash2 size={15} /></button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {currentPlan && <p className="text-sm text-[var(--dim)]">Your {currentPlan.name} plan includes up to {currentPlan.branchLimit} branch(es).</p>}
+          </section>
+
+          <section className="card p-5">
+            <h3 className="font-extrabold">Customer feedback</h3>
+            <ul className="mt-3 space-y-2.5 text-sm">
+              {ws.feedback.slice(0, 10).map((f) => (
+                <li key={f.id}><span className="font-bold text-[var(--warn)]">{"★".repeat(f.rating)}{"☆".repeat(5 - f.rating)}</span> <strong>{f.name}</strong> <span className="text-[var(--dim)]">{f.comment} · {fmtDate(f.createdAt)}</span></li>
+              ))}
+              {!ws.feedback.length && <li className="text-[var(--dim)]">Guest ratings from QR ordering will appear here.</li>}
+            </ul>
+          </section>
+        </>
+      )}
+
+      {tab === "subscription" && (
+        <>
+          <section className="card p-5">
+            <div className="flex items-center gap-4">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--accent)] text-2xl text-white">👑</div>
+              <div>
+                <p className="flex items-center gap-2 text-lg font-extrabold">
+                  {r?.subscriptionStatus === "trial" ? "Free Trial" : currentPlan?.name ?? "No plan"}
+                  <span className="chip bg-amber-50 font-bold text-amber-700">{titleCase(r?.subscriptionStatus ?? "trial")}</span>
+                </p>
+                <p className="text-sm text-[var(--dim)]">
+                  {r?.subscriptionStatus === "trial"
+                    ? `${currentPlan?.trialDays ?? 14}-day trial to explore core features`
+                    : `${currentPlan?.name ?? ""} plan · ${currentPlan?.pricePaisa ? `${npr(currentPlan.pricePaisa)}/${currentPlan.period}` : "Custom pricing"}`}
+                </p>
+                {r?.trialEndsAt ? <p className="text-sm font-semibold text-amber-700">⏳ {trialDaysLeft} days remaining{r?.subscriptionStatus === "trial" ? " in trial" : ""} · until {fmtDate(r.trialEndsAt)}</p> : null}
+              </div>
+            </div>
+          </section>
+          <section className="card p-5">
+            <h3 className="font-extrabold">Plan Features</h3>
+            <ul className="mt-2 divide-y divide-[var(--border)]">
+              {(currentPlan?.features ?? []).map((f) => (
+                <li key={f} className="flex items-center gap-2.5 py-3 text-sm font-medium">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-white">✓</span> {f}
+                </li>
+              ))}
+              <li className="flex items-center gap-2.5 py-3 text-sm font-medium"><span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-white">✓</span> Up to {ws.tables.length} Tables set up · {currentPlan?.branchLimit ?? 1} branch(es)</li>
+              <li className="flex items-center gap-2.5 py-3 text-sm font-medium"><span className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-white">✓</span> {ws.items.length} Dishes on menu</li>
+            </ul>
+          </section>
+          <section className="card p-5" data-choose-plan>
+            <h3 className="font-extrabold">Choose a Plan</h3>
+            <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+              {ws.plans.map((plan) => (
+                <div key={plan.id} className={`rounded-2xl border p-4 ${plan.id === r?.planId ? "border-[var(--accent)]" : "border-[var(--border)]"}`}>
+                  <p className="font-extrabold">{plan.name}</p>
+                  <p className="tnum mt-1 text-xl font-extrabold">{plan.pricePaisa ? npr(plan.pricePaisa) : "Custom"}<span className="text-sm font-medium text-[var(--dim)]">{plan.pricePaisa ? `/${plan.period}` : ""}</span></p>
+                  <ul className="mt-2 space-y-1 text-[13px] text-[var(--dim)]">{plan.features.map((f) => <li key={f}>✓ {f}</li>)}</ul>
+                  <button type="button" disabled={plan.id === r?.planId} className={`btn mt-3 w-full ${plan.id === r?.planId ? "btn-ghost" : "btn-primary"}`}
+                    onClick={() => run("subscription.choose", { planId: plan.id }, `${plan.name} selected. Payment is due via eSewa/Khalti/Fonepay once gateway billing is enabled — nothing was charged.`)}>
+                    {plan.id === r?.planId ? "Current plan" : "Choose plan"}
+                  </button>
+                </div>
+              ))}
+            </div>
+            <p className="mt-3 text-xs text-[var(--dim)]">eSewa, Khalti and Fonepay gateway billing architecture is prepared. Until merchant integration is live, plan changes never simulate a successful payment — the KhajaOS team records payments actually received.</p>
+            <h4 className="mt-5 text-sm font-bold">Billing history</h4>
+            <ul className="mt-2 space-y-1.5 text-sm">
+              {ws.subscriptions.map((s) => (
+                <li key={s.id} className="flex flex-wrap justify-between gap-2">
+                  <span>{ws.plans.find((p) => p.id === s.planId)?.name ?? "Plan"} · {titleCase(s.status)}{s.method ? ` · ${s.method}` : ""}</span>
+                  <span className="tnum font-semibold">{s.amountPaisa ? npr(s.amountPaisa) : "—"}</span>
+                  <span className="text-[var(--dim)]">{fmtDate(s.startsAt)}{s.endsAt ? ` → ${fmtDate(s.endsAt)}` : ""}</span>
+                </li>
+              ))}
+            </ul>
+            <div className="mt-5 flex justify-end">
+              <button type="button" className="btn btn-primary px-5 py-2.5" onClick={() => document.querySelector("[data-choose-plan]")?.scrollIntoView({ behavior: "smooth" })}>👑 Choose a Plan</button>
+            </div>
+          </section>
+        </>
+      )}
+
+      {tab === "preferences" && (
+        <>
+          <section className="card p-5">
+            <h3 className="font-extrabold">Display &amp; Behavior</h3>
+            <p className="text-sm text-[var(--dim)]">Personalise how the dashboard looks and behaves. These preferences are saved on this device.</p>
+            <div className="mt-2 divide-y divide-[var(--border)]">
+              <Toggle label="Full Screen Mode" hint="Maximise the dashboard for a focused view." checked={prefs.fullScreen} onChange={(v) => savePrefs({ ...prefs, fullScreen: v })} />
+              <Toggle label="Compact View" hint="Tighter spacing and smaller cards to fit more on screen." checked={prefs.compact} onChange={(v) => savePrefs({ ...prefs, compact: v })} />
+              <Toggle label="Sound Notifications" hint="Play sounds for new orders and waiter calls." checked={prefs.sound} onChange={(v) => savePrefs({ ...prefs, sound: v })} />
+              <Toggle label="Auto Refresh" hint="Refresh orders and tables automatically in the background. Applies after reload." checked={prefs.autoRefresh} onChange={(v) => savePrefs({ ...prefs, autoRefresh: v })} />
+              <div className="flex items-center justify-between gap-4 py-3">
+                <div><p className="text-sm font-bold">Language</p><p className="text-xs text-[var(--dim)]">Choose your dashboard language.</p></div>
+                <select aria-label="Language" className="inp w-44" value={prefs.language} onChange={(e) => savePrefs({ ...prefs, language: e.target.value })}>
+                  <option>English</option><option>नेपाली (Nepali)</option>
+                </select>
+              </div>
+            </div>
+          </section>
+
+          <section className="card p-5">
+            <h3 className="font-extrabold">Ticket Printing (KOT &amp; BOT)</h3>
+            <div className="mt-2 divide-y divide-[var(--border)]">
+              <Toggle label="Auto-print KOT & BOT on new order" hint="Prints the kitchen (KOT) and bar (BOT) tickets automatically when an order comes in on this device. A station with no items is skipped, so no blank paper." checked={prefs.autoPrintKot} onChange={(v) => savePrefs({ ...prefs, autoPrintKot: v })} />
+              <div className="flex items-center justify-between gap-4 py-3">
+                <div><p className="text-sm font-bold">Copies per ticket</p><p className="text-xs text-[var(--dim)]">Number of KOT/BOT copies to print for each new order.</p></div>
+                <input aria-label="Copies per ticket" type="number" min="1" max="5" className="inp w-24" value={prefs.copies} onChange={(e) => savePrefs({ ...prefs, copies: Math.max(1, Math.min(5, parseInt(e.target.value || "1", 10))) })} />
+              </div>
+              <div className="flex items-center justify-between gap-4 py-3">
+                <div><p className="text-sm font-bold">Ticket printer (this device)</p><p className="text-xs text-[var(--dim)]">Name of the printer tickets go to. Use “Select printer” to choose it in the browser's print dialog. For no-popup auto-printing, also set it as this device's default printer.</p></div>
+                <input aria-label="Ticket printer" className="inp w-48" placeholder="e.g. Kitchen 80mm" value={prefs.printer} onChange={(e) => savePrefs({ ...prefs, printer: e.target.value })} />
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button type="button" className="btn btn-ghost" onClick={testKot}>Select printer</button>
+              <button type="button" className="btn btn-ghost" onClick={testKot}>Print test KOT</button>
+              <span className="text-xs text-[var(--dim)]">Opens the 80mm kitchen ticket and the print dialog.</span>
+            </div>
+          </section>
+
+          <section className="card p-5">
+            <h3 className="font-extrabold">Tax &amp; Service Charge</h3>
+            <div className="mt-2 divide-y divide-[var(--border)]">
+              <Toggle label="Charge VAT" hint="Add VAT to the bill when settling payment." checked={chargeVat} onChange={setChargeVat} />
+              <div className="flex items-center justify-between gap-4 py-3">
+                <div><p className="text-sm font-bold">VAT rate (%)</p><p className="text-xs text-[var(--dim)]">e.g. 13 for Nepal VAT.</p></div>
+                <input aria-label="VAT rate" type="number" step="0.1" className="inp w-28" value={form.vatRate} onChange={(e) => setForm({ ...form, vatRate: e.target.value })} />
+              </div>
+              <Toggle label="Charge Service Charge" hint="Add a service charge to the bill when settling payment." checked={chargeService} onChange={setChargeService} />
+              <div className="flex items-center justify-between gap-4 py-3">
+                <div><p className="text-sm font-bold">Service charge rate (%)</p><p className="text-xs text-[var(--dim)]">e.g. 10.</p></div>
+                <input aria-label="Service charge rate" type="number" step="0.1" className="inp w-28" value={form.serviceRate} onChange={(e) => setForm({ ...form, serviceRate: e.target.value })} />
+              </div>
+              <Toggle label="Prices include tax (inclusive)" hint="On: menu prices already include VAT/service (the bill shows the tax portion). Off: tax is added on top of the bill." checked={taxInclusive} onChange={setTaxInclusive} />
+            </div>
+            <button type="button" className="btn btn-primary mt-4" onClick={() => void saveProfile("Tax and service charge settings saved.")}>Save Tax Settings</button>
+          </section>
+
+          {(["order", "waiter"] as const).map((kind) => (
+            <section key={kind} className="card p-5">
+              <h3 className="font-extrabold">{kind === "order" ? "Notification Sound" : "Waiter Call Sound"}</h3>
+              <p className="mt-1 text-sm text-[var(--dim)]">
+                {kind === "order" ? "Plays when a new order or system notification arrives." : "Plays when a customer presses the waiter-call button at a table."} Defaults to the built-in sound; upload an .mp3/.wav to override.
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <button type="button" className="btn btn-ghost" onClick={() => playChime(kind)}>▶ Preview</button>
+                <label className="btn btn-ghost cursor-pointer">
+                  Upload custom
+                  <input type="file" accept="audio/mpeg,audio/wav,audio/x-wav" className="hidden" aria-label={`Upload ${kind} sound`} onChange={(e) => e.target.files?.[0] && void uploadSound(e.target.files[0], kind)} />
+                </label>
+                <button type="button" className="btn btn-ghost" onClick={() => { localStorage.removeItem(kind === "order" ? "khaja-sound-order" : "khaja-sound-waiter"); notify("Built-in sound restored."); }}>Use default</button>
+                <span className="text-xs text-[var(--dim)]">Using: {localStorage.getItem(kind === "order" ? "khaja-sound-order" : "khaja-sound-waiter") ? "custom" : "default"}</span>
+              </div>
+            </section>
           ))}
-          {!ws.feedback.length && <li className="text-[var(--dim)]">Guest ratings from QR ordering will appear here.</li>}
-        </ul>
-      </section>
+        </>
+      )}
+
+      {tab === "security" && (
+        <>
+          <section className="card p-5">
+            <h3 className="font-extrabold">Account</h3>
+            <div className="mt-4 space-y-3">
+              <Field label="Owner Name *"><input aria-label="Owner Name" className="inp" value={ownerName} onChange={(e) => setOwnerName(e.target.value)} /></Field>
+              <Field label="Login Email"><input aria-label="Login Email" className="inp" value={ws.user.email} disabled /></Field>
+              <p className="text-xs text-[var(--dim)]">Your login email can't be changed.</p>
+            </div>
+            <button type="button" className="btn btn-primary mt-4" onClick={async () => {
+              try { await api.updateAccountName({ token, name: ownerName }); notify("Account name saved."); }
+              catch (e) { setError(e instanceof Error ? e.message : "Could not save name."); }
+            }}>Save Account</button>
+          </section>
+
+          <section className="card p-5">
+            <h3 className="font-extrabold">Change Password</h3>
+            <div className="mt-4 space-y-3">
+              <Field label="Current Password"><input aria-label="Current Password" type="password" className="inp" placeholder="Enter current password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></Field>
+              <Field label="New Password"><input aria-label="New Password" type="password" className="inp" placeholder="Enter new password (min 8 characters)" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></Field>
+              <Field label="Confirm New Password"><input aria-label="Confirm New Password" type="password" className="inp" placeholder="Confirm new password" value={pw.confirm} onChange={(e) => setPw({ ...pw, confirm: e.target.value })} /></Field>
+            </div>
+            <button type="button" className="btn btn-primary mt-4" onClick={async () => {
+              if (pw.next !== pw.confirm) { setError("New passwords do not match."); return; }
+              try { await api.changePassword({ token, currentPassword: pw.current, newPassword: pw.next }); setPw({ current: "", next: "", confirm: "" }); notify("Password changed."); }
+              catch (e) { setError(e instanceof Error ? e.message : "Could not change password."); }
+            }}>Change Password</button>
+          </section>
+
+          <section className="card p-5">
+            <h3 className="font-extrabold">Forgot Password</h3>
+            <p className="mt-1 text-sm text-[var(--dim)]">If you've forgotten your current password, we'll send a password reset link to your registered email address. You can then set a new password from that link.</p>
+            <div className="mt-4 flex justify-end">
+              <button type="button" className="btn btn-primary px-5 py-2.5" onClick={() => notify("Email reset links are not enabled yet — use Change Password above, or contact KhajaOS support to reset your password.")}>Send Reset Link</button>
+            </div>
+          </section>
+
+          <section className="card p-5">
+            <h3 className="font-extrabold">Session</h3>
+            <p className="mt-1 text-sm text-[var(--dim)]">Sign out of your dashboard on this device.</p>
+            <button type="button" className="btn mt-4 px-5 py-2.5 font-bold text-white" style={{ background: "var(--danger)" }} onClick={() => onLogout?.()}>Logout</button>
+          </section>
+        </>
+      )}
 
       {branchForm && (
         <Modal title={branchForm.id ? "Edit branch" : "Add branch"} onClose={() => setBranchForm(null)}>
@@ -539,6 +855,7 @@ export function Settings({ ws, mutate, notify }: { ws: Workspace; mutate: Mutate
     </div>
   );
 }
+
 
 interface AdminData {
   restaurants: { id: string; name: string; slug: string; city: string; status: string; planId: string; subscriptionStatus: string; isDemo: number; createdAt: number }[];
