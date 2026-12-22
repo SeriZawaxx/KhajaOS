@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
+import { api } from "./api";
 import { Armchair, ArrowRightLeft, Banknote, Bell, BellOff, CheckCircle2, ChefHat, Copy, CreditCard, Download, Eye, KeyRound, Merge, Pencil, Plus, Printer, QrCode, Receipt, RefreshCw, Search, Trash2, X } from "lucide-react";
 import {
   Empty, Field, Modal, ORDER_STATUSES, StatusChip, fmtDateTime, npr, nprExact, orderTableLabel, titleCase,
@@ -33,7 +34,7 @@ function printDoc(title: string, bodyHtml: string) {
 
 export const activeOrders = (ws: Workspace) => ws.orders.filter((o) => !["completed", "cancelled"].includes(o.status));
 
-export function OrderDetail({ ws, order, run, onClose }: { ws: Workspace; order: Order; run: Run; onClose: () => void }) {
+export function OrderDetail({ ws, order, run, onClose, unlockPassword = "" }: { ws: Workspace; order: Order; run: Run; onClose: () => void; unlockPassword?: string }) {
   const items = ws.orderItems.filter((i) => i.orderId === order.id);
   const payments = ws.payments.filter((p) => p.orderId === order.id);
   const [payAmount, setPayAmount] = useState(String(Math.max(0, (order.total - order.paidPaisa) / 100)));
@@ -176,7 +177,7 @@ export function OrderDetail({ ws, order, run, onClose }: { ws: Workspace; order:
               <p className="font-bold text-[var(--danger)]">Delete {ordLabel(order.orderNo)}?</p>
               <p className="mt-1 text-[var(--dim)]">This voids the order, restores recipe stock and is audit logged. It cannot be undone.</p>
               <div className="mt-3 flex gap-2">
-                <button type="button" className="btn btn-danger" onClick={async () => { await run("order.cancel", { id: order.id, reason: cancelReason || "Deleted by staff" }, "Order deleted and stock restored."); onClose(); }}>Yes, delete</button>
+                <button type="button" className="btn btn-danger" onClick={async () => { await run("order.cancel", { id: order.id, unlockPassword, reason: cancelReason || "Deleted by staff" }, "Order deleted and stock restored."); onClose(); }}>Yes, delete</button>
                 <button type="button" className="btn btn-ghost" onClick={() => setConfirmDelete(false)}>Keep order</button>
               </div>
             </section>
@@ -187,7 +188,7 @@ export function OrderDetail({ ws, order, run, onClose }: { ws: Workspace; order:
             <button type="button" className="btn btn-ghost py-3" onClick={printBill}><Printer size={16} /> Bill</button>
             <button type="button" className="btn btn-ghost py-3" onClick={printKot}><Receipt size={16} /> KOT / BOT</button>
             <button type="button" className="btn btn-ghost py-3" onClick={() => setEditing((v) => !v)}><Pencil size={16} /> Edit</button>
-            <button type="button" className="btn py-3 font-bold text-white" style={{ background: "var(--danger)" }} disabled={order.status === "cancelled" || paid} title={paid ? "Paid orders are locked" : "Delete order"} onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> {paid ? "Paid · Locked" : "Delete"}</button>
+            <button type="button" className="btn py-3 font-bold text-white" style={{ background: "var(--danger)" }} disabled={order.status === "cancelled" || (paid && !unlockPassword)} title={paid && !unlockPassword ? "Paid order locked — unlock from the Paid pill" : "Delete order"} onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> {paid && !unlockPassword ? "Paid · Locked" : "Delete"}</button>
           </div>
           <button type="button" className="btn btn-ghost w-full py-3" onClick={onClose}>Close</button>
         </div>
@@ -713,13 +714,16 @@ export function SettleBill({ ws, order, run, onClose }: { ws: Workspace; order: 
   );
 }
 
-export function Orders({ ws, mutate, notify, branchId, go }: { ws: Workspace; mutate: Mutate; notify: (m: string) => void; branchId: string; go?: (view: string) => void }) {
+export function Orders({ ws, mutate, notify, branchId, go, token }: { ws: Workspace; mutate: Mutate; notify: (m: string) => void; branchId: string; go?: (view: string) => void; token?: string }) {
   const [error, setError] = useState("");
   const run = useRun(mutate, notify, setError);
   const [status, setStatus] = useState("all");
   const [search, setSearch] = useState("");
   const [detail, setDetail] = useState<Order | null>(null);
   const [settling, setSettling] = useState<Order | null>(null);
+  const [unlocking, setUnlocking] = useState<Order | null>(null);
+  const [unlockPw, setUnlockPw] = useState("");
+  const [unlocked, setUnlocked] = useState<{ orderId: string; password: string } | null>(null);
   const orders = ws.orders.filter((o) => (!branchId || o.branchId === branchId)
     && (status === "all" || o.status === status)
     && (`${ordLabel(o.orderNo)} #${o.orderNo} ${o.customerName}`.toLowerCase().includes(search.toLowerCase())));
@@ -777,7 +781,7 @@ export function Orders({ ws, mutate, notify, branchId, go }: { ws: Workspace; mu
                       {o.status === "cancelled"
                         ? <span className="chip bg-red-50 font-bold text-[var(--danger)]">Cancelled</span>
                         : balance === 0
-                          ? <span className="chip bg-[var(--mint)] font-bold text-[var(--accent-dark)]"><CheckCircle2 size={14} /> Paid</span>
+                          ? <button type="button" title="Locked — password required to change" onClick={() => { setUnlocking(o); setUnlockPw(""); }} className="chip cursor-pointer bg-[var(--mint)] font-bold text-[var(--accent-dark)] hover:bg-emerald-100"><CheckCircle2 size={14} /> Paid 🔒</button>
                           : o.paidPaisa > 0
                             ? <button type="button" title="Settle bill" onClick={() => setSettling(o)} className="chip cursor-pointer bg-amber-50 font-bold text-amber-700 hover:bg-amber-100">Partial · Settle</button>
                             : <button type="button" title="Settle bill" onClick={() => setSettling(o)} className="chip cursor-pointer bg-amber-50 font-bold text-amber-700 hover:bg-amber-100">Unpaid · Settle</button>}
@@ -797,7 +801,29 @@ export function Orders({ ws, mutate, notify, branchId, go }: { ws: Workspace; mu
           ? <p className="p-8 text-center text-sm text-[var(--dim)]">No orders match. QR and POS orders will appear here with full history.</p>
           : <p className="py-3 text-center text-sm text-[var(--dim)]">Showing {Math.min(orders.length, 100)} of {orders.length} orders</p>}
       </div>
-      {detail && <OrderDetail ws={ws} order={ws.orders.find((o) => o.id === detail.id) ?? detail} run={run} onClose={() => setDetail(null)} />}
+      {detail && <OrderDetail ws={ws} order={ws.orders.find((o) => o.id === detail.id) ?? detail} run={run} unlockPassword={unlocked?.orderId === detail.id ? unlocked.password : ""} onClose={() => setDetail(null)} />}
+      {unlocking && (
+        <Modal title={`🔒 Unlock Order ${ordLabel(unlocking.orderNo)}`} onClose={() => setUnlocking(null)}>
+          <div className="space-y-3">
+            <p className="text-sm text-[var(--dim)]">This order is paid and locked. The transaction cannot be changed. Enter your account password to unlock it for editing.</p>
+            <Field label="Password">
+              <input aria-label="Unlock password" type="password" autoFocus className="inp" placeholder="Enter your password" value={unlockPw} onChange={(e) => setUnlockPw(e.target.value)} />
+            </Field>
+            <div className="flex gap-2">
+              <button type="button" className="btn btn-ghost flex-1 py-3" onClick={() => setUnlocking(null)}>Cancel</button>
+              <button type="button" className="btn btn-primary flex-1 py-3" onClick={async () => {
+                try {
+                  await api.verifyPassword({ token, password: unlockPw });
+                  setUnlocked({ orderId: unlocking.id, password: unlockPw });
+                  setDetail(unlocking);
+                  setUnlocking(null);
+                  notify(`${ordLabel(unlocking.orderNo)} unlocked for editing.`);
+                } catch (e) { setError(e instanceof Error ? e.message : "Incorrect password."); }
+              }}>Unlock Order</button>
+            </div>
+          </div>
+        </Modal>
+      )}
       {settling && <SettleBill ws={ws} order={ws.orders.find((o) => o.id === settling.id) ?? settling} run={run} onClose={() => setSettling(null)} />}
     </div>
   );

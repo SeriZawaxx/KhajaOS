@@ -298,6 +298,19 @@ export const Actions = {
       return { ok: true };
     },
   }),
+  verifyPassword: defineAction({
+    description: "Verifies the signed-in user's password (unlock gate for paid orders).",
+    request: z.object({ token: z.string(), password: z.string().min(1).max(72) }),
+    response: z.any(),
+    async handler(ctx, args) {
+      const user = await authUser(ctx, args.token);
+      if (!user) throw new Error("Please log in again.");
+      const db = ctx.db<typeof schema>();
+      const [row] = await db.select().from(schema.users).where(eq(schema.users.id, user.id));
+      if (!row || (await hashPw(args.password, row.salt)) !== row.passwordHash) throw new Error("Incorrect password.");
+      return { ok: true };
+    },
+  }),
   waiterCall: defineAction({
     description: "Guest at a table calls a waiter; staff see it in the audit/alert feed.",
     request: z.object({ slug: z.string().trim().min(1).max(80), tableId: z.string().max(80).default("") }),
@@ -456,6 +469,12 @@ export const Actions = {
         if (!modules.includes(mod)) throw new Error(`Your role (${role}) cannot use the ${mod} module.`);
       };
       const rid = restaurant.id;
+      const checkUnlock = async () => {
+        const pw = s(p, "unlockPassword");
+        if (!pw) return false;
+        const [row] = await db.select().from(schema.users).where(eq(schema.users.id, user.id));
+        return !!row && (await hashPw(pw, row.salt)) === row.passwordHash;
+      };
       let resultId = "";
 
       switch (op) {
@@ -608,7 +627,7 @@ export const Actions = {
           const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, s(p, "id")));
           if (!order || order.restaurantId !== rid) throw new Error("Order not found.");
           if (order.status === "cancelled") break;
-          if (order.paidPaisa >= order.total && order.total > 0) throw new Error("Paid orders cannot be deleted or cancelled — the transaction is locked.");
+          if (order.paidPaisa >= order.total && order.total > 0 && !(await checkUnlock())) throw new Error("Paid order is locked — enter your password to unlock it for deletion.");
           const items = await db.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, order.id));
           await deductRecipes(db, rid, items.map((i) => ({ menuItemId: i.menuItemId, qty: i.qty })), -1, `Cancelled #${order.orderNo}`);
           await db.update(schema.orders).set({ status: "cancelled", cancelReason: s(p, "reason", "Cancelled by staff"), updatedAt: Date.now() }).where(eq(schema.orders.id, order.id));
@@ -676,7 +695,7 @@ export const Actions = {
           const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, s(p, "id")));
           if (!order || order.restaurantId !== rid) throw new Error("Order not found.");
           if (order.status === "cancelled") throw new Error("Order is cancelled.");
-          if (order.paidPaisa > 0) throw new Error("Payment already recorded — discount cannot be changed.");
+          if (order.paidPaisa > 0 && !(await checkUnlock())) throw new Error("Payment already recorded — unlock with your password to change the discount.");
           const discount = Math.max(0, Math.min(order.subtotal, Math.round(n(p, "discountPaisa"))));
           let serviceCharge = order.type === "dine_in" ? Math.round((order.subtotal - discount) * restaurant.serviceRate / 100) : 0;
           let tax = Math.round((order.subtotal - discount + serviceCharge) * restaurant.vatRate / 100);
@@ -724,7 +743,7 @@ export const Actions = {
           if (!order || order.restaurantId !== rid) throw new Error("Order not found.");
           const amount = Math.round(n(p, "amountPaisa"));
           if (amount <= 0) throw new Error("Payment amount must be positive.");
-          if (order.paidPaisa >= order.total) throw new Error("This order is already paid — the transaction cannot be changed.");
+          if (order.paidPaisa >= order.total && !(await checkUnlock())) throw new Error("This order is paid and locked — enter your password to unlock it.");
           await db.insert(schema.payments).values({
             restaurantId: rid, orderId: order.id, method: s(p, "method", "Cash"), amountPaisa: amount,
             reference: s(p, "reference"), receivedBy: user.name,

@@ -332,7 +332,7 @@ export function App() {
             <Suspense fallback={<div className="space-y-3 py-6" aria-label="Loading"><div className="skeleton h-10 w-56" /><div className="skeleton h-36 w-full" /><div className="skeleton h-36 w-full" /></div>}>
               {effectiveView === "dashboard" && <Dashboard ws={ws} branchId={branchId} setBranchId={setBranchId} go={setView} mutate={mutate} notify={notify} />}
               {effectiveView === "pos" && <Pos ws={ws} mutate={mutate} notify={notify} branchId={branchId} initialTableId={posTableId} />}
-              {effectiveView === "orders" && <Orders ws={ws} mutate={mutate} notify={notify} branchId={branchId} go={setView} />}
+              {effectiveView === "orders" && <Orders ws={ws} mutate={mutate} notify={notify} branchId={branchId} go={setView} token={token} />}
               {effectiveView === "kds" && <Kds ws={ws} mutate={mutate} notify={notify} />}
               {effectiveView === "tables" && <Tables ws={ws} mutate={mutate} notify={notify} branchId={branchId}
                 onTakeOrder={(tableId) => { setPosTableId(tableId); setView("pos"); }}
