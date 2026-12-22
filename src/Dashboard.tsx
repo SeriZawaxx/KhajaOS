@@ -142,7 +142,7 @@ export function Dashboard({ ws, branchId, setBranchId, go, mutate, notify }: {
               <AreaChart data={days}>
                 <CartesianGrid stroke="#E5EDE8" vertical={false} />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
-                <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} tickFormatter={(v: number) => `${Math.round(v / 1000)}k`} />
+                <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 100) / 10}k` : `${Math.round(v)}`)} />
                 <Tooltip formatter={(v) => [`NPR ${Number(v).toLocaleString()}`, "Revenue"]} />
                 <Area type="monotone" dataKey="revenue" stroke="#20B486" fill="#E9F8F1" strokeWidth={2.5} />
               </AreaChart>

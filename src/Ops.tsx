@@ -312,7 +312,7 @@ export function Tables({ ws, mutate, notify, branchId, onTakeOrder, onPreview }:
         <button type="button" className="btn btn-ghost" disabled={!areaName.trim()} onClick={() => void addArea()}><Plus size={16} /> Add custom area</button>
       </div>
       {!tables.length && <Empty title="No tables yet" hint="Add dining areas and tables — each table gets its own QR code, table code and live status." />}
-      {areaSections.map(({ area, areaTables }) => {
+      {tables.length > 0 && areaSections.map(({ area, areaTables }) => {
         return (
           <section key={area.id || "unassigned"}>
             {area.name && (

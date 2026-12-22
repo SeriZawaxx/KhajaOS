@@ -304,7 +304,7 @@ export function App() {
                 )}
               </button>
               {ws.restaurants.length > 0 && (
-                <select aria-label="Restaurant" className="inp w-auto max-w-52 py-2 text-sm font-semibold" value={ws.restaurant?.id ?? ""}
+                <select aria-label="Restaurant" className="inp w-44 max-w-72 py-2 text-sm font-semibold sm:w-60" title={ws.restaurant?.name ?? ""} value={ws.restaurant?.id ?? ""}
                   onChange={(e) => { setRestaurantId(e.target.value); localStorage.setItem("khaja-restaurant", e.target.value); setBranchId(""); }}>
                   {ws.restaurants.map((r) => <option key={r.id} value={r.id}>{r.name}{r.isDemo ? " (demo)" : ""}</option>)}
                 </select>

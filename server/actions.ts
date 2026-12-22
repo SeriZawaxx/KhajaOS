@@ -347,9 +347,10 @@ export const Actions = {
         db.select().from(schema.restaurants),
         db.select().from(schema.plans).orderBy(asc(schema.plans.sort)),
       ]);
-      const myRests = user.platformRole
+      const myRests = (user.platformRole
         ? allRests
-        : allRests.filter((r) => myMembers.some((m) => m.restaurantId === r.id));
+        : allRests.filter((r) => myMembers.some((m) => m.restaurantId === r.id))
+      ).sort((a, b) => a.createdAt - b.createdAt);
       const restaurant = myRests.find((r) => r.id === args.restaurantId) ?? myRests[0] ?? null;
       const base = {
         user: { id: user.id, name: user.name, email: user.email, platformRole: user.platformRole },
