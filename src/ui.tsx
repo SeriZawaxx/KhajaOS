@@ -110,7 +110,7 @@ export function useNotice(): [string, (msg: string) => void] {
 }
 export function Notice({ text }: { text: string }) {
   if (!text) return null;
-  return <div role="status" className="toast-center fixed bottom-20 left-1/2 z-[60] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-xl bg-[var(--accent-dark)] px-4 py-3 text-center text-sm font-medium text-white shadow-lg lg:bottom-6">{text}</div>;
+  return <div role="status" className="toast-center fixed bottom-20 left-1/2 z-[60] w-[calc(100%-2rem)] max-w-md rounded-xl bg-[var(--accent-dark)] px-4 py-3 text-center text-sm font-medium text-white shadow-lg lg:bottom-6">{text}</div>;
 }
 export function downloadCsv(filename: string, rows: (string | number)[][]) {
   const csv = rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(",")).join("\n");
