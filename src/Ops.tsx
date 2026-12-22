@@ -115,6 +115,8 @@ export function Tables({ ws, mutate, notify, branchId, onTakeOrder, onPreview }:
   const [error, setError] = useState("");
   const run = useRun(mutate, notify, setError);
   const [areaName, setAreaName] = useState("");
+  const [editingArea, setEditingArea] = useState<{ id: string; name: string; branchId: string } | null>(null);
+  const [newAreaInForm, setNewAreaInForm] = useState("");
   const [tableForm, setTableForm] = useState<Record<string, string> | null>(null);
   const [selected, setSelected] = useState<string>("");
   const [detailOrder, setDetailOrder] = useState<Order | null>(null);
@@ -142,6 +144,25 @@ export function Tables({ ws, mutate, notify, branchId, onTakeOrder, onPreview }:
     return () => { live = false; };
   }, [qrPayload]);
   const reserved = tables.filter((t) => t.status === "reserved");
+  const visibleAreas = ws.areas.filter((a) => !branchId || !a.branchId || a.branchId === branchId);
+  const unassignedTables = tables.filter((t) => !visibleAreas.some((a) => a.id === t.areaId));
+  const areaSections = [
+    ...visibleAreas.map((area) => ({ area, areaTables: tables.filter((t) => t.areaId === area.id) })),
+    ...(unassignedTables.length || !visibleAreas.length
+      ? [{ area: { id: "", name: visibleAreas.length ? "Unassigned" : "", restaurantId: "", branchId: "" }, areaTables: unassignedTables }]
+      : []),
+  ];
+  const openTableForm = (areaId = "") => setTableForm({
+    id: "", name: `T${ws.tables.length + 1}`, capacity: "4",
+    areaId: areaId || visibleAreas[0]?.id || "", branchId: branchId || ws.branches[0]?.id || "",
+    waiterId: "", status: "available",
+  });
+  const addArea = async () => {
+    const name = areaName.trim();
+    if (!name) return;
+    await run("area.save", { name, branchId: branchId || ws.branches[0]?.id || "" }, `Dining area "${name}" added — add tables to it below.`);
+    setAreaName("");
+  };
 
   return (
     <div className="space-y-6">
@@ -151,20 +172,32 @@ export function Tables({ ws, mutate, notify, branchId, onTakeOrder, onPreview }:
         <p className="mt-1 text-sm text-[var(--dim)]">Manage dining tables and upcoming reservations.</p>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className="btn btn-primary" onClick={() => setTableForm({ id: "", name: `T${ws.tables.length + 1}`, capacity: "4", areaId: ws.areas[0]?.id ?? "", branchId: branchId || ws.branches[0]?.id || "", waiterId: "", status: "available" })}><Plus size={16} /> Add table</button>
-        <input aria-label="New dining area name" className="inp w-48" placeholder="New area (e.g. Terrace)" value={areaName} onChange={(e) => setAreaName(e.target.value)} />
-        <button type="button" className="btn btn-ghost" onClick={async () => { if (areaName.trim()) { await run("area.save", { name: areaName, branchId: branchId || ws.branches[0]?.id || "" }, "Dining area added."); setAreaName(""); } }}>Add area</button>
+        <button type="button" className="btn btn-primary" onClick={() => openTableForm()}><Plus size={16} /> Add table</button>
+        <input aria-label="New dining area name" className="inp w-64" placeholder="Custom area — Rooftop, Garden, VIP Cabin…" value={areaName}
+          onChange={(e) => setAreaName(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") void addArea(); }} />
+        <button type="button" className="btn btn-ghost" disabled={!areaName.trim()} onClick={() => void addArea()}><Plus size={16} /> Add custom area</button>
       </div>
       {!tables.length && <Empty title="No tables yet" hint="Add dining areas and tables — each table gets its own QR code, table code and live status." />}
-      {(ws.areas.length ? ws.areas : [{ id: "", name: "", restaurantId: "", branchId: "" }]).map((area) => {
-        const areaTables = tables.filter((t) => !area.id || t.areaId === area.id);
-        if (!areaTables.length) return null;
+      {areaSections.map(({ area, areaTables }) => {
         return (
-          <section key={area.id || "all"}>
+          <section key={area.id || "unassigned"}>
             {area.name && (
-              <div className="mb-3 flex items-center gap-2">
+              <div className="mb-3 flex flex-wrap items-center gap-2">
                 <h3 className="font-extrabold">{area.name}</h3>
-                <button type="button" aria-label={`Delete area ${area.name}`} className="text-[var(--dim)] hover:text-[var(--danger)]" onClick={() => run("area.delete", { id: area.id }, "Area deleted.")}><Trash2 size={15} /></button>
+                <span className="chip bg-[var(--mint)] px-2 py-0.5 text-xs font-bold text-[var(--accent-dark)]">{areaTables.length} table{areaTables.length === 1 ? "" : "s"}</span>
+                {area.id && (
+                  <>
+                    <button type="button" className="btn btn-mint px-3 py-1.5 text-[13px]" onClick={() => openTableForm(area.id)}><Plus size={14} /> Add table here</button>
+                    <button type="button" aria-label={`Rename area ${area.name}`} className="text-[var(--dim)] hover:text-[var(--accent-dark)]" onClick={() => setEditingArea({ id: area.id, name: area.name, branchId: area.branchId })}><Pencil size={15} /></button>
+                    <button type="button" aria-label={`Delete area ${area.name}`} className="text-[var(--dim)] hover:text-[var(--danger)]" onClick={() => run("area.delete", { id: area.id }, `Area "${area.name}" deleted — its tables are now unassigned.`)}><Trash2 size={15} /></button>
+                  </>
+                )}
+              </div>
+            )}
+            {!areaTables.length && (
+              <div className="rounded-2xl border border-dashed border-[var(--border)] bg-white px-4 py-6 text-center text-sm text-[var(--dim)]">
+                No tables in {area.name || "this area"} yet.
+                {area.id && <button type="button" className="ml-2 font-bold text-[var(--accent-dark)]" onClick={() => openTableForm(area.id)}>Add the first table</button>}
               </div>
             )}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -230,6 +263,17 @@ export function Tables({ ws, mutate, notify, branchId, onTakeOrder, onPreview }:
         ) : <p className="mt-2 text-sm text-[var(--dim)]">No tables are reserved right now. Set a table's status to Reserved when editing it and it will appear here.</p>}
       </section>
 
+      {editingArea && (
+        <Modal title="Rename dining area" onClose={() => setEditingArea(null)}>
+          <Field label="Area name">
+            <input aria-label="Area name" className="inp" value={editingArea.name} onChange={(e) => setEditingArea({ ...editingArea, name: e.target.value })} />
+          </Field>
+          <button type="button" className="btn btn-primary mt-4 w-full" disabled={!editingArea.name.trim()} onClick={async () => {
+            await run("area.save", { id: editingArea.id, name: editingArea.name.trim(), branchId: editingArea.branchId }, "Dining area renamed.");
+            setEditingArea(null);
+          }}>Save area</button>
+        </Modal>
+      )}
       {warnTableId && (
         <Modal title="Receive Orders is OFF" onClose={() => setWarnTableId("")}>
           <p className="text-sm text-[var(--dim)]">QR ordering is paused for {tableDisplayName(ws.tables.find((t) => t.id === warnTableId)?.name ?? "")} — guests scanning its code can't place orders. You can still take a staff order for this table.</p>
@@ -301,8 +345,14 @@ export function Tables({ ws, mutate, notify, branchId, onTakeOrder, onPreview }:
               <select aria-label="Dining area" className="inp" value={tableForm.areaId} onChange={(e) => setTableForm({ ...tableForm, areaId: e.target.value })}>
                 <option value="">No area</option>
                 {ws.areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+                <option value="__new__">+ Create custom area…</option>
               </select>
             </Field>
+            {tableForm.areaId === "__new__" && (
+              <Field label="New custom area name">
+                <input aria-label="New custom area name" className="inp" placeholder="Rooftop, Garden, VIP Cabin…" value={newAreaInForm} onChange={(e) => setNewAreaInForm(e.target.value)} />
+              </Field>
+            )}
             <Field label="Branch">
               <select aria-label="Branch" className="inp" value={tableForm.branchId} onChange={(e) => setTableForm({ ...tableForm, branchId: e.target.value })}>
                 {ws.branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -320,8 +370,17 @@ export function Tables({ ws, mutate, notify, branchId, onTakeOrder, onPreview }:
               </select>
             </Field>
             <button type="button" className="btn btn-primary w-full" onClick={async () => {
-              await run("table.save", { ...tableForm, capacity: parseInt(tableForm.capacity || "4", 10) }, "Table saved.");
-              setTableForm(null);
+              try {
+                let areaId = tableForm.areaId;
+                if (areaId === "__new__") {
+                  if (!newAreaInForm.trim()) { setError("Enter a name for the new custom area."); return; }
+                  const created = await mutate("area.save", { name: newAreaInForm.trim(), branchId: tableForm.branchId });
+                  areaId = created.id ?? "";
+                  setNewAreaInForm("");
+                }
+                await run("table.save", { ...tableForm, areaId, capacity: parseInt(tableForm.capacity || "4", 10) }, "Table saved.");
+                setTableForm(null);
+              } catch (e) { setError(e instanceof Error ? e.message : "Could not save the table."); }
             }}>Save table</button>
           </div>
         </Modal>

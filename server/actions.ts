@@ -453,12 +453,29 @@ export const Actions = {
         case "item.delete": need("menu"); await db.delete(schema.menuItems).where(and(eq(schema.menuItems.id, s(p, "id")), eq(schema.menuItems.restaurantId, rid))); break;
         case "area.save": {
           need("tables");
-          if (!s(p, "name")) throw new Error("Area name is required.");
-          if (s(p, "id")) await db.update(schema.diningAreas).set({ name: s(p, "name"), branchId: s(p, "branchId") }).where(and(eq(schema.diningAreas.id, s(p, "id")), eq(schema.diningAreas.restaurantId, rid)));
-          else await db.insert(schema.diningAreas).values({ restaurantId: rid, branchId: s(p, "branchId"), name: s(p, "name") });
+          const areaName = s(p, "name").trim();
+          if (!areaName) throw new Error("Area name is required.");
+          const existingAreas = await db.select().from(schema.diningAreas).where(eq(schema.diningAreas.restaurantId, rid));
+          const duplicate = existingAreas.find((a) => a.id !== s(p, "id") && a.name.trim().toLowerCase() === areaName.toLowerCase()
+            && (!s(p, "branchId") || !a.branchId || a.branchId === s(p, "branchId")));
+          if (duplicate) throw new Error(`A dining area named "${duplicate.name}" already exists.`);
+          if (s(p, "id")) {
+            await db.update(schema.diningAreas).set({ name: areaName, branchId: s(p, "branchId") }).where(and(eq(schema.diningAreas.id, s(p, "id")), eq(schema.diningAreas.restaurantId, rid)));
+            resultId = s(p, "id");
+          } else {
+            const [created] = await db.insert(schema.diningAreas).values({ restaurantId: rid, branchId: s(p, "branchId"), name: areaName }).returning();
+            resultId = created?.id ?? "";
+          }
+          await audit(db, rid, user.name, "area.saved", areaName);
           break;
         }
-        case "area.delete": need("tables"); await db.delete(schema.diningAreas).where(and(eq(schema.diningAreas.id, s(p, "id")), eq(schema.diningAreas.restaurantId, rid))); break;
+        case "area.delete": {
+          need("tables");
+          // Tables in a deleted area become unassigned instead of disappearing.
+          await db.update(schema.tables).set({ areaId: "" }).where(and(eq(schema.tables.areaId, s(p, "id")), eq(schema.tables.restaurantId, rid)));
+          await db.delete(schema.diningAreas).where(and(eq(schema.diningAreas.id, s(p, "id")), eq(schema.diningAreas.restaurantId, rid)));
+          break;
+        }
         case "table.save": {
           need("tables");
           const values = {
