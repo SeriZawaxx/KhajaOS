@@ -13,6 +13,18 @@ interface MenuData {
   branches: { id: string; name: string }[]; tables: { id: string; name: string; branchId: string; status: string; receiveOrders: number }[];
 }
 
+
+function MomoIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M12 4.2c.7 1.2 1.9 1.7 3.2 1.8 2.9.2 5.3 2.6 5.3 5.7 0 3.9-3.8 6.1-8.5 6.1s-8.5-2.2-8.5-6.1c0-3.1 2.4-5.5 5.3-5.7C10.1 5.9 11.3 5.4 12 4.2Z" fill="currentColor" fillOpacity=".14" />
+      <path d="M8.6 6.1c.8 1 2 1.6 3.4 1.6s2.6-.6 3.4-1.6" />
+      <path d="M12 4.2v3.5M9.2 5.2l1.5 2.2M14.8 5.2l-1.5 2.2" />
+      <path d="M5.2 14.6c2 .9 4.3 1.3 6.8 1.3s4.8-.4 6.8-1.3" />
+    </svg>
+  );
+}
+
 export function Customer({ slug, tableId: scannedTableId = "", branchId: scannedBranchId = "", orderType = "", onBack }: { slug: string; tableId?: string; branchId?: string; orderType?: string; onBack: () => void }) {
   const menu = useQuery({ queryKey: ["customer-menu", slug], queryFn: async () => (await api.customerMenu({ slug })) as MenuData });
   const [search, setSearch] = useState("");
@@ -99,13 +111,13 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
     <div className="mx-auto min-h-screen max-w-2xl pb-28">
       <header className="rounded-b-[28px] bg-[var(--accent-dark)] px-4 pb-6 pt-safe text-center text-white shadow-lg">
         <button type="button" onClick={onBack} className="mt-3 flex items-center gap-1 text-sm font-medium text-emerald-100"><ArrowLeft size={16} /> KhajaOS</button>
-        <div className="mt-4 flex flex-col items-center gap-3">
+        <div className="mt-3 flex items-center justify-center gap-3">
           {data.restaurant.logoUrl
-            ? <img src={data.restaurant.logoUrl} alt={`${data.restaurant.name} logo`} className="h-14 w-14 rounded-2xl bg-white object-cover" />
-            : <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-2xl font-extrabold text-[var(--accent-dark)]">{data.restaurant.name.slice(0, 1)}</div>}
-          <h1 className="text-center text-3xl font-extrabold leading-tight">{data.restaurant.name}</h1>
+            ? <img src={data.restaurant.logoUrl} alt={`${data.restaurant.name} logo`} className="h-11 w-11 shrink-0 rounded-xl bg-white object-cover shadow" />
+            : <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-xl font-extrabold text-[var(--accent-dark)] shadow">{data.restaurant.name.slice(0, 1)}</div>}
+          <h1 className="text-left text-2xl font-extrabold leading-tight">{data.restaurant.name}</h1>
         </div>
-        <p className="mt-2 text-center text-sm text-emerald-100">{data.restaurant.city}{data.restaurant.phone ? ` · ${data.restaurant.phone}` : ""} · Menu code: {data.restaurant.slug}</p>
+        <p className="mt-1.5 text-center text-[13px] text-emerald-100/90">{data.restaurant.city}{data.restaurant.phone ? ` · ${data.restaurant.phone}` : ""} · Menu code: {data.restaurant.slug}</p>
         {!scannedTable && scannedBranch && (
           <p className="mx-auto mt-3 flex w-fit max-w-full items-center justify-center gap-2 rounded-full bg-white px-4 py-1.5 text-center text-sm font-extrabold text-[var(--accent-dark)]">
             {scannedBranch.name} branch — ordering from this branch
@@ -133,9 +145,9 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
           </p>
         )}
         <div className="relative mx-auto mt-5 max-w-md">
-          <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
+          <MomoIcon className="absolute left-3.5 top-1/2 h-6 w-6 -translate-y-1/2 text-[var(--accent)]" />
           <input aria-label="Search menu" placeholder="Search momo, thakali, chiya…" value={search} onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-xl border-0 py-3 pl-10 pr-3 text-sm text-[var(--text)] outline-none" />
+            className="w-full rounded-full border-0 bg-white py-3 pl-12 pr-4 text-sm text-[var(--text)] shadow-md outline-none ring-[var(--accent)] transition-shadow placeholder:text-[var(--dim)] focus:ring-4 focus:ring-emerald-300/50" />
         </div>
       </header>
 
