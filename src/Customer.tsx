@@ -4,7 +4,7 @@ import { ArrowLeft, CheckCircle2, Minus, Plus, Search, ShoppingBag, Star, Trash2
 import { api } from "./api";
 
 const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) });
-import { Field, Modal, StatusChip, npr, resolveTable, titleCase, type Category, type MenuItem } from "./ui";
+import { Field, Modal, MomoIcon, StatusChip, npr, resolveTable, titleCase, type Category, type MenuItem } from "./ui";
 
 interface CartLine { key: string; item: MenuItem; qty: number; variant: string; addons: string[]; note: string; unitPrice: number }
 interface MenuData {
@@ -14,16 +14,6 @@ interface MenuData {
 }
 
 
-function MomoIcon({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-      <path d="M12 4.2c.7 1.2 1.9 1.7 3.2 1.8 2.9.2 5.3 2.6 5.3 5.7 0 3.9-3.8 6.1-8.5 6.1s-8.5-2.2-8.5-6.1c0-3.1 2.4-5.5 5.3-5.7C10.1 5.9 11.3 5.4 12 4.2Z" fill="currentColor" fillOpacity=".14" />
-      <path d="M8.6 6.1c.8 1 2 1.6 3.4 1.6s2.6-.6 3.4-1.6" />
-      <path d="M12 4.2v3.5M9.2 5.2l1.5 2.2M14.8 5.2l-1.5 2.2" />
-      <path d="M5.2 14.6c2 .9 4.3 1.3 6.8 1.3s4.8-.4 6.8-1.3" />
-    </svg>
-  );
-}
 
 export function Customer({ slug, tableId: scannedTableId = "", branchId: scannedBranchId = "", orderType = "", onBack }: { slug: string; tableId?: string; branchId?: string; orderType?: string; onBack: () => void }) {
   const menu = useQuery({ queryKey: ["customer-menu", slug], queryFn: async () => (await api.customerMenu({ slug })) as MenuData });

@@ -119,3 +119,14 @@ export function downloadCsv(filename: string, rows: (string | number)[][]) {
 }
 export const startOfDay = (d = new Date()) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x.getTime(); };
 export const dayKey = (ms: number) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+
+export function MomoIcon({ className = "" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M12 4.2c.7 1.2 1.9 1.7 3.2 1.8 2.9.2 5.3 2.6 5.3 5.7 0 3.9-3.8 6.1-8.5 6.1s-8.5-2.2-8.5-6.1c0-3.1 2.4-5.5 5.3-5.7C10.1 5.9 11.3 5.4 12 4.2Z" fill="currentColor" fillOpacity=".14" />
+      <path d="M8.6 6.1c.8 1 2 1.6 3.4 1.6s2.6-.6 3.4-1.6" />
+      <path d="M12 4.2v3.5M9.2 5.2l1.5 2.2M14.8 5.2l-1.5 2.2" />
+      <path d="M5.2 14.6c2 .9 4.3 1.3 6.8 1.3s4.8-.4 6.8-1.3" />
+    </svg>
+  );
+}

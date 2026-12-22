@@ -4,7 +4,7 @@ import { Download, Minus, Pencil, Plus, Printer, Search, Trash2 } from "lucide-r
 const fileToBase64 = (file: File) => new Promise<{ dataBase64: string; mimeType: string }>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve({ dataBase64: String(r.result).split(",")[1] ?? "", mimeType: file.type }); r.onerror = reject; r.readAsDataURL(file); });
 import { api } from "./api";
 import {
-  Empty, Field, Modal, npr, nprExact, titleCase,
+  Empty, Field, Modal, MomoIcon, npr, nprExact, titleCase,
   type MenuItem, type Mutate, type Variant, type Workspace,
 } from "./ui";
 
@@ -305,8 +305,8 @@ export function Pos({ ws, mutate, notify, branchId, initialTableId = "" }: { ws:
     <div className="grid gap-4 xl:grid-cols-[1fr_380px]">
       <div>
         <div className="relative">
-          <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
-          <input aria-label="Search products" placeholder="Search products…" className="inp py-3 pl-10" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <MomoIcon className="pointer-events-none absolute left-3.5 top-1/2 h-6 w-6 -translate-y-1/2 text-[var(--accent)]" />
+          <input aria-label="Search products" placeholder="Search products…" className="inp rounded-full py-3 pl-12 shadow-sm" value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
         <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
           <button type="button" onClick={() => setCat("all")} className={`chip shrink-0 px-4 py-2 ${cat === "all" ? "bg-[var(--accent)] text-white" : "border border-[var(--border)] bg-white text-[var(--dim)]"}`}>All</button>
