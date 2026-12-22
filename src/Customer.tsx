@@ -8,7 +8,7 @@ import { Field, Modal, MomoIcon, StatusChip, npr, resolveTable, titleCase, type 
 
 interface CartLine { key: string; item: MenuItem; qty: number; variant: string; addons: string[]; note: string; unitPrice: number }
 interface MenuData {
-  restaurant: { id: string; name: string; slug: string; city: string; phone: string; serviceRate: number; vatRate: number; logoUrl?: string; paymentQrUrl?: string; orderingOpen?: number };
+  restaurant: { id: string; name: string; slug: string; city: string; phone: string; serviceRate: number; vatRate: number; logoUrl?: string; paymentQrUrl?: string; orderingOpen?: number; requireTablePin?: number };
   categories: Category[]; items: MenuItem[];
   branches: { id: string; name: string }[]; tables: { id: string; name: string; branchId: string; status: string; receiveOrders: number }[];
 }
@@ -26,6 +26,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
   const [tableId, setTableId] = useState(scannedTableId);
   const [tableLocked, setTableLocked] = useState(!!scannedTableId);
   const [name, setName] = useState("");
+  const [tablePin, setTablePin] = useState("");
   const [phone, setPhone] = useState("");
   const [error, setError] = useState("");
   const [placed, setPlaced] = useState<{ orderId: string; orderNo: number; total: number } | null>(null);
@@ -75,7 +76,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
       const res = await api.guestOrder({
         slug,
         payload: {
-          type, tableId, customerName: name, customerPhone: phone, branchId: scannedTable?.branchId ?? scannedBranch?.id ?? data?.branches[0]?.id ?? "",
+          type, tableId, tablePin, customerName: name, customerPhone: phone, branchId: scannedTable?.branchId ?? scannedBranch?.id ?? data?.branches[0]?.id ?? "",
           items: cart.map((l) => ({ menuItemId: l.item.id, qty: l.qty, variant: l.variant, addons: l.addons, note: l.note })),
         },
       }) as { orderId: string; orderNo: number; total: number };
@@ -284,6 +285,11 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
                 </select>
               </Field>
             ))}
+            {type === "dine_in" && data.restaurant.requireTablePin !== 0 && (
+              <Field label="Table PIN (shown on your table)">
+                <input aria-label="Table PIN" inputMode="numeric" maxLength={4} placeholder="4-digit PIN" className="inp text-center text-lg font-extrabold tracking-[0.4em]" value={tablePin} onChange={(e) => setTablePin(e.target.value.replace(/\D/g, ""))} />
+              </Field>
+            )}
             <div className="grid grid-cols-2 gap-3">
               <Field label="Name (optional)"><input {...FIELDS.submitFeedback.name} aria-label="Your name" className="inp" value={name} onChange={(e) => setName(e.target.value)} /></Field>
               <Field label="Phone (optional)"><input aria-label="Your phone" className="inp" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>

@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 
 export interface Plan { id: string; name: string; pricePaisa: number; period: string; features: string[]; trialDays: number; branchLimit: number; sort: number }
-export interface Restaurant { id: string; name: string; slug: string; ownerId: string; city: string; phone: string; email: string; pan: string; vatRate: number; serviceRate: number; currency: string; status: string; planId: string; subscriptionStatus: string; trialEndsAt: number; isDemo: number; createdAt: number; publicUrl: string; logoUrl: string; website: string; address: string; paymentQrUrl: string; paymentMode: string; taxInclusive: number; orderingOpen: number }
+export interface Restaurant { id: string; name: string; slug: string; ownerId: string; city: string; phone: string; email: string; pan: string; vatRate: number; serviceRate: number; currency: string; status: string; planId: string; subscriptionStatus: string; trialEndsAt: number; isDemo: number; createdAt: number; publicUrl: string; logoUrl: string; website: string; address: string; paymentQrUrl: string; paymentMode: string; taxInclusive: number; orderingOpen: number; requireTablePin: number }
 export interface Branch { id: string; restaurantId: string; name: string; address: string; phone: string }
 export interface Member { id: string; restaurantId: string; branchId: string; userId: string; name: string; email: string; role: string; permissions: string[]; status: string; modules?: string[] }
 export interface Category { id: string; restaurantId: string; name: string; nameNe: string; sort: number; active: number }
@@ -34,6 +34,8 @@ export interface Workspace {
   ingredients: Ingredient[]; suppliers: Supplier[]; recipes: Recipe[]; purchases: Purchase[];
   inventoryTxns: InvTxn[]; attendance: Attendance[]; auditLogs: Audit[]; feedback: Feedback[];
   subscriptions: Subscription[];
+  expenses: { id: string; title: string; category: string; amountPaisa: number; method: string; note: string; spentAt: number; createdAt: number }[];
+  khata: { id: string; kind: string; name: string; phone: string; amountPaisa: number; paidPaisa: number; dueAt: number; note: string; createdAt: number }[];
 }
 
 export type Mutate = (op: string, payload?: Record<string, unknown>) => Promise<{ ok: boolean; id?: string }>;

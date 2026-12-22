@@ -39,8 +39,8 @@ async function authUser(ctx: Ctx, token: string) {
   return row?.user ?? null;
 }
 const ROLE_MODULES: Record<string, string[]> = {
-  owner: ["dashboard", "menu", "pos", "tables", "kds", "orders", "inventory", "staff", "reports", "settings", "qr"],
-  manager: ["dashboard", "menu", "pos", "tables", "kds", "orders", "inventory", "staff", "reports", "qr"],
+  owner: ["dashboard", "menu", "pos", "tables", "kds", "orders", "inventory", "staff", "reports", "finance", "settings", "qr"],
+  manager: ["dashboard", "menu", "pos", "tables", "kds", "orders", "inventory", "staff", "reports", "finance", "qr"],
   cashier: ["dashboard", "pos", "tables", "orders"],
   waiter: ["tables", "orders", "pos"],
   kitchen: ["kds"],
@@ -122,6 +122,9 @@ async function createOrder(ctx: Ctx, restaurant: typeof schema.restaurants.$infe
       if (source === "qr" && !tbl.receiveOrders) {
         throw new Error(`Ordering is paused for Table ${tbl.name} right now. Please ask a staff member for help.`);
       }
+      if (source === "qr" && restaurant.requireTablePin && tbl.code && s(p, "tablePin").trim() !== tbl.code) {
+        throw new Error("Enter the 4-digit table PIN shown on your table to place the order.");
+      }
       resolvedTableId = tbl.id;
       if (!resolvedBranchId) resolvedBranchId = tbl.branchId;
     }
@@ -163,7 +166,11 @@ async function releaseTableIfFree(db: Db, tableId: string) {
   // A table is free once every order on it is cancelled or fully paid,
   // even if a paid order's kitchen status has not reached "completed".
   const open = active.filter((o) => o.status !== "cancelled" && o.paidPaisa < o.total);
-  if (!open.length) await db.update(schema.tables).set({ status: "available" }).where(eq(schema.tables.id, tableId));
+  if (!open.length) {
+    // Rotate the table PIN so a photographed QR/PIN cannot be reused.
+    const code = String(Math.floor(1000 + Math.random() * 9000));
+    await db.update(schema.tables).set({ status: "available", code }).where(eq(schema.tables.id, tableId));
+  }
 }
 
 export const Actions = {
@@ -341,7 +348,7 @@ export const Actions = {
         ?? { id: "", restaurantId: restaurant.id, branchId: "", userId: user.id, name: user.name, email: user.email, role: "owner", permissions: "[]", status: "active", createdAt: 0 };
       const rid = restaurant.id;
       const since = Date.now() - 400 * 86400000;
-      const [branchRows, catRows, itemRows, areaRows, tableRows, orderRows, memberRows, ingRows, supRows, recipeRows, purchaseRows, txnRows, attRows, auditRows, fbRows, subRows] = await Promise.all([
+      const [branchRows, catRows, itemRows, areaRows, tableRows, orderRows, memberRows, ingRows, supRows, recipeRows, purchaseRows, txnRows, attRows, auditRows, fbRows, subRows, expenseRows, khataRows] = await Promise.all([
         db.select().from(schema.branches).where(eq(schema.branches.restaurantId, rid)),
         db.select().from(schema.categories).where(eq(schema.categories.restaurantId, rid)).orderBy(asc(schema.categories.sort)),
         db.select().from(schema.menuItems).where(eq(schema.menuItems.restaurantId, rid)).orderBy(asc(schema.menuItems.sort)),
@@ -358,6 +365,8 @@ export const Actions = {
         db.select().from(schema.auditLogs).where(eq(schema.auditLogs.restaurantId, rid)).orderBy(desc(schema.auditLogs.createdAt)).limit(150),
         db.select().from(schema.feedback).where(eq(schema.feedback.restaurantId, rid)).orderBy(desc(schema.feedback.createdAt)).limit(100),
         db.select().from(schema.subscriptions).where(eq(schema.subscriptions.restaurantId, rid)).orderBy(desc(schema.subscriptions.startsAt)),
+        db.select().from(schema.expenses).where(eq(schema.expenses.restaurantId, rid)).orderBy(desc(schema.expenses.spentAt)).limit(500),
+        db.select().from(schema.khataEntries).where(eq(schema.khataEntries.restaurantId, rid)).orderBy(desc(schema.khataEntries.createdAt)).limit(500),
       ]);
       const orderIds = orderRows.map((o) => o.id);
       const [allOrderItems, payRows] = await Promise.all([
@@ -378,7 +387,7 @@ export const Actions = {
         payments: payRows,
         members: memberRows.map((m) => ({ ...m, permissions: parseJson(m.permissions) })),
         ingredients: ingRows, suppliers: supRows, recipes: recipeRows, purchases: purchaseRows,
-        inventoryTxns: txnRows, attendance: attRows, auditLogs: auditRows, feedback: fbRows, subscriptions: subRows,
+        inventoryTxns: txnRows, attendance: attRows, auditLogs: auditRows, feedback: fbRows, subscriptions: subRows, expenses: expenseRows, khata: khataRows,
       };
     },
   }),
@@ -461,6 +470,7 @@ export const Actions = {
             paymentMode: s(p, "paymentMode", restaurant.paymentMode) === "dynamic" ? "dynamic" : "static",
             taxInclusive: p.taxInclusive === undefined ? restaurant.taxInclusive : (n(p, "taxInclusive") ? 1 : 0),
             orderingOpen: p.orderingOpen === undefined ? restaurant.orderingOpen : (n(p, "orderingOpen") ? 1 : 0),
+            requireTablePin: p.requireTablePin === undefined ? restaurant.requireTablePin : (n(p, "requireTablePin") ? 1 : 0),
           }).where(eq(schema.restaurants.id, rid));
           await audit(db, rid, user.name, "restaurant.updated", "");
           break;
@@ -611,6 +621,53 @@ export const Actions = {
             waiterId: s(p, "waiterId"), tableId: s(p, "tableId"), updatedAt: Date.now(),
           }).where(eq(schema.orders.id, s(p, "id")));
           if (s(p, "tableId")) await db.update(schema.tables).set({ status: "occupied" }).where(eq(schema.tables.id, s(p, "tableId")));
+          break;
+        }
+        case "expense.save": {
+          need("finance");
+          const values = {
+            restaurantId: rid, title: s(p, "title").trim(), category: s(p, "category", "Misc"),
+            amountPaisa: Math.max(0, Math.round(n(p, "amountPaisa"))), method: s(p, "method", "Cash"),
+            note: s(p, "note"), spentAt: n(p, "spentAt") || Date.now(),
+          };
+          if (!values.title || values.amountPaisa <= 0) throw new Error("Expense title and amount are required.");
+          if (s(p, "id")) await db.update(schema.expenses).set(values).where(and(eq(schema.expenses.id, s(p, "id")), eq(schema.expenses.restaurantId, rid)));
+          else { const [e] = await db.insert(schema.expenses).values(values).returning(); resultId = e?.id ?? ""; }
+          await audit(db, rid, user.name, "expense.recorded", `${values.title} NPR ${(values.amountPaisa / 100).toFixed(0)}`);
+          break;
+        }
+        case "expense.delete": {
+          need("finance");
+          await db.delete(schema.expenses).where(and(eq(schema.expenses.id, s(p, "id")), eq(schema.expenses.restaurantId, rid)));
+          break;
+        }
+        case "khata.save": {
+          need("finance");
+          const values = {
+            restaurantId: rid, kind: s(p, "kind") === "creditor" ? "creditor" : "debtor",
+            name: s(p, "name").trim(), phone: s(p, "phone"),
+            amountPaisa: Math.max(0, Math.round(n(p, "amountPaisa"))),
+            dueAt: n(p, "dueAt"), note: s(p, "note"),
+          };
+          if (!values.name || values.amountPaisa <= 0) throw new Error("Name and amount are required.");
+          if (s(p, "id")) await db.update(schema.khataEntries).set(values).where(and(eq(schema.khataEntries.id, s(p, "id")), eq(schema.khataEntries.restaurantId, rid)));
+          else { const [k] = await db.insert(schema.khataEntries).values(values).returning(); resultId = k?.id ?? ""; }
+          await audit(db, rid, user.name, "khata.recorded", `${values.kind} ${values.name} NPR ${(values.amountPaisa / 100).toFixed(0)}`);
+          break;
+        }
+        case "khata.pay": {
+          need("finance");
+          const [entry] = await db.select().from(schema.khataEntries).where(and(eq(schema.khataEntries.id, s(p, "id")), eq(schema.khataEntries.restaurantId, rid)));
+          if (!entry) throw new Error("Khata entry not found.");
+          const amount = Math.round(n(p, "amountPaisa"));
+          if (amount <= 0) throw new Error("Payment amount must be positive.");
+          await db.update(schema.khataEntries).set({ paidPaisa: Math.min(entry.amountPaisa, entry.paidPaisa + amount) }).where(eq(schema.khataEntries.id, entry.id));
+          await audit(db, rid, user.name, "khata.payment", `${entry.kind} ${entry.name} NPR ${(amount / 100).toFixed(0)}`);
+          break;
+        }
+        case "khata.delete": {
+          need("finance");
+          await db.delete(schema.khataEntries).where(and(eq(schema.khataEntries.id, s(p, "id")), eq(schema.khataEntries.restaurantId, rid)));
           break;
         }
         case "order.discount": {
@@ -817,7 +874,7 @@ export const Actions = {
         db.select().from(schema.tables).where(eq(schema.tables.restaurantId, restaurant.id)),
       ]);
       return {
-        restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug, city: restaurant.city, phone: restaurant.phone, serviceRate: restaurant.serviceRate, vatRate: restaurant.vatRate, logoUrl: restaurant.logoUrl, orderingOpen: restaurant.orderingOpen, paymentQrUrl: restaurant.paymentMode === "static" ? restaurant.paymentQrUrl : "" },
+        restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug, city: restaurant.city, phone: restaurant.phone, serviceRate: restaurant.serviceRate, vatRate: restaurant.vatRate, logoUrl: restaurant.logoUrl, orderingOpen: restaurant.orderingOpen, requireTablePin: restaurant.requireTablePin, paymentQrUrl: restaurant.paymentMode === "static" ? restaurant.paymentQrUrl : "" },
         categories: cats.filter((c) => c.active),
         items: items.filter((i) => i.available).map((i) => ({ ...i, variants: parseJson(i.variants), addons: parseJson(i.addons) })),
         branches: branchRows, tables: tableRows.map((t) => ({ id: t.id, name: t.name, branchId: t.branchId, status: t.status, receiveOrders: t.receiveOrders })),
@@ -926,6 +983,9 @@ export const Actions = {
       await db.execute(sql`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS payment_mode text NOT NULL DEFAULT 'static'`);
       await db.execute(sql`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS tax_inclusive integer NOT NULL DEFAULT 0`);
       await db.execute(sql`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS ordering_open integer NOT NULL DEFAULT 1`);
+      await db.execute(sql`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS require_table_pin integer NOT NULL DEFAULT 1`);
+      await db.execute(sql`CREATE TABLE IF NOT EXISTS expenses (id text PRIMARY KEY, restaurant_id text NOT NULL, title text NOT NULL, category text NOT NULL DEFAULT 'Misc', amount_paisa integer NOT NULL DEFAULT 0, method text NOT NULL DEFAULT 'Cash', note text NOT NULL DEFAULT '', spent_at bigint NOT NULL DEFAULT 0, created_at bigint NOT NULL DEFAULT 0)`);
+      await db.execute(sql`CREATE TABLE IF NOT EXISTS khata_entries (id text PRIMARY KEY, restaurant_id text NOT NULL, kind text NOT NULL DEFAULT 'debtor', name text NOT NULL, phone text NOT NULL DEFAULT '', amount_paisa integer NOT NULL DEFAULT 0, paid_paisa integer NOT NULL DEFAULT 0, due_at bigint NOT NULL DEFAULT 0, note text NOT NULL DEFAULT '', created_at bigint NOT NULL DEFAULT 0)`);
       const existing = await db.select().from(schema.plans);
       if (existing.length) {
         // Rotate any previously-seeded demo passwords to generated ones and

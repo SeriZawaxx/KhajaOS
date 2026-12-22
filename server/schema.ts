@@ -35,7 +35,7 @@ export const restaurants = pgTable("restaurants", {
   logoUrl: text("logo_url").notNull().default(""), website: text("website").notNull().default(""),
   address: text("address").notNull().default(""), paymentQrUrl: text("payment_qr_url").notNull().default(""),
   paymentMode: text("payment_mode").notNull().default("static"), // static | dynamic
-  taxInclusive: integer("tax_inclusive").notNull().default(0), orderingOpen: integer("ordering_open").notNull().default(1),
+  taxInclusive: integer("tax_inclusive").notNull().default(0), orderingOpen: integer("ordering_open").notNull().default(1), requireTablePin: integer("require_table_pin").notNull().default(1),
   planId: text("plan_id").notNull().default(""), subscriptionStatus: text("subscription_status").notNull().default("trial"),
   trialEndsAt: bigint("trial_ends_at", { mode: "number" }).notNull().default(0), isDemo: integer("is_demo").notNull().default(0),
   createdAt: ts("created_at"),
@@ -141,6 +141,19 @@ export const attendance = pgTable("staff_attendance", {
 export const auditLogs = pgTable("audit_logs", {
   id: id(), restaurantId: text("restaurant_id").notNull().default(""), actorName: text("actor_name").notNull().default(""),
   action: text("action").notNull(), detail: text("detail").notNull().default(""), createdAt: ts("created_at"),
+});
+export const expenses = pgTable("expenses", {
+  id: id(), restaurantId: text("restaurant_id").notNull(), title: text("title").notNull(),
+  category: text("category").notNull().default("Misc"), amountPaisa: integer("amount_paisa").notNull().default(0),
+  method: text("method").notNull().default("Cash"), note: text("note").notNull().default(""),
+  spentAt: bigint("spent_at", { mode: "number" }).notNull().default(0), createdAt: ts("created_at"),
+});
+export const khataEntries = pgTable("khata_entries", {
+  id: id(), restaurantId: text("restaurant_id").notNull(), kind: text("kind").notNull().default("debtor"), // debtor | creditor
+  name: text("name").notNull(), phone: text("phone").notNull().default(""),
+  amountPaisa: integer("amount_paisa").notNull().default(0), paidPaisa: integer("paid_paisa").notNull().default(0),
+  dueAt: bigint("due_at", { mode: "number" }).notNull().default(0), note: text("note").notNull().default(""),
+  createdAt: ts("created_at"),
 });
 export const supportRequests = pgTable("support_requests", {
   id: id(), name: text("name").notNull(), email: text("email").notNull(),

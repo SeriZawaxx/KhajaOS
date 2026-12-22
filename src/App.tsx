@@ -2,7 +2,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3, Bell, BellOff, ChefHat, ClipboardList, LayoutDashboard, LogOut, MenuSquare, MonitorSmartphone,
-  Package, QrCode, Settings, ShieldCheck, Table2, Users, X,
+  Package, QrCode, Settings, ShieldCheck, Table2, Users, Wallet, X,
 } from "lucide-react";
 import { api } from "./api";
 
@@ -23,6 +23,8 @@ const Inventory = lazy(() => import("./Manage").then((m) => ({ default: m.Invent
 const Reports = lazy(() => import("./Manage").then((m) => ({ default: m.Reports })));
 const SettingsView = lazy(() => import("./Manage").then((m) => ({ default: m.Settings })));
 const Staff = lazy(() => import("./Manage").then((m) => ({ default: m.Staff })));
+const Finance = lazy(() => import("./Finance").then((m) => ({ default: m.Finance })));
+const Notifications = lazy(() => import("./Finance").then((m) => ({ default: m.Notifications })));
 import { Field, Modal, Notice, ROLE_LABELS, npr, orderTableLabel, titleCase, useNotice, type Order, type Plan, type Workspace } from "./ui";
 
 interface Bootstrap {
@@ -43,6 +45,8 @@ const NAV = [
   { view: "inventory", label: "Inventory", icon: Package, module: "inventory" },
   { view: "staff", label: "Staff", icon: Users, module: "staff" },
   { view: "reports", label: "Reports", icon: BarChart3, module: "reports" },
+  { view: "finance", label: "Finance", icon: Wallet, module: "finance" },
+  { view: "notifications", label: "Notifications", icon: Bell, module: "dashboard" },
   { view: "settings", label: "Settings", icon: Settings, module: "settings" },
   { view: "admin", label: "Super Admin", icon: ShieldCheck, module: "admin" },
 ];
@@ -338,6 +342,8 @@ export function App() {
               {effectiveView === "inventory" && <Inventory ws={ws} mutate={mutate} notify={notify} />}
               {effectiveView === "staff" && <Staff ws={ws} mutate={mutate} notify={notify} />}
               {effectiveView === "reports" && <Reports ws={ws} branchId={branchId} />}
+              {effectiveView === "finance" && <Finance ws={ws} mutate={mutate} notify={notify} />}
+              {effectiveView === "notifications" && <Notifications ws={ws} />}
               {effectiveView === "settings" && <SettingsView key={ws.restaurant?.id} ws={ws} mutate={mutate} notify={notify} token={token} onLogout={() => logout.mutate()} />}
               {effectiveView === "admin" && <Admin token={token} mutate={mutate} notify={notify} />}
             </Suspense>

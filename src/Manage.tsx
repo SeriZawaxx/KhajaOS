@@ -486,6 +486,7 @@ export function Settings({ ws, mutate, notify, token, onLogout }: { ws: Workspac
   const [chargeVat, setChargeVat] = useState((r?.vatRate ?? 13) > 0);
   const [chargeService, setChargeService] = useState((r?.serviceRate ?? 10) > 0);
   const [taxInclusive, setTaxInclusive] = useState(!!r?.taxInclusive);
+  const [requireTablePin, setRequireTablePin] = useState(r?.requireTablePin !== 0);
   const [ownerName, setOwnerName] = useState(ws.user.name);
   const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
   const currentPlan = ws.plans.find((p) => p.id === r?.planId);
@@ -503,7 +504,7 @@ export function Settings({ ws, mutate, notify, token, onLogout }: { ws: Workspac
     ...form,
     vatRate: chargeVat ? parseFloat(form.vatRate || "13") : 0,
     serviceRate: chargeService ? parseFloat(form.serviceRate || "10") : 0,
-    taxInclusive: taxInclusive ? 1 : 0,
+    taxInclusive: taxInclusive ? 1 : 0, requireTablePin: requireTablePin ? 1 : 0,
   }, msg);
   const uploadImage = async (file: File, field: "logoUrl" | "paymentQrUrl") => {
     try { const url = await fileToDataUrl(file, 2); setForm((f) => ({ ...f, [field]: url })); notify("Image ready — press Save to apply."); }
@@ -729,6 +730,7 @@ export function Settings({ ws, mutate, notify, token, onLogout }: { ws: Workspac
               <Toggle label="Full Screen Mode" hint="Maximise the dashboard for a focused view." checked={prefs.fullScreen} onChange={(v) => savePrefs({ ...prefs, fullScreen: v })} />
               <Toggle label="Compact View" hint="Tighter spacing and smaller cards to fit more on screen." checked={prefs.compact} onChange={(v) => savePrefs({ ...prefs, compact: v })} />
               <Toggle label="Sound Notifications" hint="Play sounds for new orders and waiter calls." checked={prefs.sound} onChange={(v) => savePrefs({ ...prefs, sound: v })} />
+              <Toggle label="Require table PIN for QR orders" hint="Guests enter the 4-digit PIN shown on their table card. The PIN rotates after every paid order, so a photographed QR cannot be reused." checked={requireTablePin} onChange={setRequireTablePin} />
               <Toggle label="Auto Refresh" hint="Refresh orders and tables automatically in the background. Applies after reload." checked={prefs.autoRefresh} onChange={(v) => savePrefs({ ...prefs, autoRefresh: v })} />
               <div className="flex items-center justify-between gap-4 py-3">
                 <div><p className="text-sm font-bold">Language</p><p className="text-xs text-[var(--dim)]">Choose your dashboard language.</p></div>
@@ -737,6 +739,7 @@ export function Settings({ ws, mutate, notify, token, onLogout }: { ws: Workspac
                 </select>
               </div>
             </div>
+            <button type="button" className="btn btn-primary mt-3" onClick={() => void saveProfile("Preferences saved.")}>Save Preferences</button>
           </section>
 
           <section className="card p-5">
