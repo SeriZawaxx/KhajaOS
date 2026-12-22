@@ -81,11 +81,15 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
         },
       }) as { orderId: string; orderNo: number; total: number };
       setPlaced(res);
+      try { navigator.vibrate?.([90, 50, 140]); } catch { /* haptics unsupported (e.g. iOS Safari) */ }
       setCart([]); setShowCart(false);
       const next = [{ orderId: res.orderId, orderNo: res.orderNo }, ...history].slice(0, 10);
       setHistory(next);
       localStorage.setItem(`khaja-orders-${slug}`, JSON.stringify(next));
-    } catch (e) { setError(e instanceof Error ? e.message : "Could not place the order."); }
+    } catch (e) {
+      try { navigator.vibrate?.([220]); } catch { /* ignore */ }
+      setError(e instanceof Error ? e.message : "Could not place the order.");
+    }
   };
 
   if (menu.isPending) return <div className="p-10 text-center text-[var(--dim)]">Loading menu…</div>;
