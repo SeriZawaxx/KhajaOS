@@ -97,42 +97,42 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
 
   return (
     <div className="mx-auto min-h-screen max-w-2xl pb-28">
-      <header className="bg-[var(--accent-dark)] px-4 pb-6 pt-safe text-white">
+      <header className="rounded-b-[28px] bg-[var(--accent-dark)] px-4 pb-6 pt-safe text-center text-white shadow-lg">
         <button type="button" onClick={onBack} className="mt-3 flex items-center gap-1 text-sm font-medium text-emerald-100"><ArrowLeft size={16} /> KhajaOS</button>
-        <div className="mt-3 flex items-center gap-3">
+        <div className="mt-4 flex flex-col items-center gap-3">
           {data.restaurant.logoUrl
             ? <img src={data.restaurant.logoUrl} alt={`${data.restaurant.name} logo`} className="h-14 w-14 rounded-2xl bg-white object-cover" />
             : <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-2xl font-extrabold text-[var(--accent-dark)]">{data.restaurant.name.slice(0, 1)}</div>}
-          <h1 className="text-3xl font-extrabold">{data.restaurant.name}</h1>
+          <h1 className="text-center text-3xl font-extrabold leading-tight">{data.restaurant.name}</h1>
         </div>
-        <p className="mt-1 text-sm text-emerald-100">{data.restaurant.city}{data.restaurant.phone ? ` · ${data.restaurant.phone}` : ""} · Menu code: {data.restaurant.slug}</p>
+        <p className="mt-2 text-center text-sm text-emerald-100">{data.restaurant.city}{data.restaurant.phone ? ` · ${data.restaurant.phone}` : ""} · Menu code: {data.restaurant.slug}</p>
         {!scannedTable && scannedBranch && (
-          <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-extrabold text-[var(--accent-dark)]">
+          <p className="mx-auto mt-3 flex w-fit max-w-full items-center justify-center gap-2 rounded-full bg-white px-4 py-1.5 text-center text-sm font-extrabold text-[var(--accent-dark)]">
             {scannedBranch.name} branch — ordering from this branch
           </p>
         )}
         {!scannedTable && orderType === "takeaway" && (
-          <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-extrabold text-[var(--accent-dark)]">
+          <p className="mx-auto mt-3 flex w-fit max-w-full items-center justify-center gap-2 rounded-full bg-white px-4 py-1.5 text-center text-sm font-extrabold text-[var(--accent-dark)]">
             Takeaway — order ahead, pick up at the counter
           </p>
         )}
         {scannedTable && (
-          <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-extrabold text-[var(--accent-dark)]">
+          <p className="mx-auto mt-3 flex w-fit max-w-full items-center justify-center gap-2 rounded-full bg-white px-4 py-1.5 text-center text-sm font-extrabold text-[var(--accent-dark)]">
             Table {scannedTable.name} — you are ordering for this table
           </p>
         )}
         {scannedTable && (
-          <button type="button" className="mt-3 ml-2 inline-flex items-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-sm font-bold text-white"
+          <button type="button" className="mx-auto mt-2.5 flex w-fit items-center justify-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-sm font-bold text-white"
             onClick={async () => { try { await api.waiterCall({ slug, tableId: scannedTable.id }); setError("Waiter called — someone will come to your table."); } catch { setError("Could not call a waiter. Please wave to staff."); } }}>
             🔔 Call waiter
           </button>
         )}
         {orderingPaused && (
-          <p role="alert" className="mt-3 rounded-xl bg-amber-100 px-4 py-3 text-sm font-bold text-amber-900">
+          <p role="alert" className="mt-3 rounded-xl bg-amber-100 px-4 py-3 text-center text-sm font-bold text-amber-900">
             Ordering is paused for this table right now — please ask a staff member and they will take your order.
           </p>
         )}
-        <div className="relative mt-4">
+        <div className="relative mx-auto mt-5 max-w-md">
           <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
           <input aria-label="Search menu" placeholder="Search momo, thakali, chiya…" value={search} onChange={(e) => setSearch(e.target.value)}
             className="w-full rounded-xl border-0 py-3 pl-10 pr-3 text-sm text-[var(--text)] outline-none" />
@@ -165,8 +165,8 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
           )}
           {!feedbackSent ? (
             <div className="mt-4 border-t border-[var(--border)] pt-4">
-              <p className="text-sm font-semibold">How was your experience?</p>
-              <div className="mt-2 flex gap-1">
+              <p className="text-center text-sm font-semibold">How was your experience?</p>
+              <div className="mt-2 flex justify-center gap-1">
                 {[1, 2, 3, 4, 5].map((r) => (
                   <button key={r} type="button" aria-label={`${r} stars`} onClick={() => setRating(r)}>
                     <Star size={26} className={r <= rating ? "fill-[var(--warn)] text-[var(--warn)]" : "text-[var(--border)]"} />
@@ -183,7 +183,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
         </section>
       )}
 
-      <div className="sticky top-0 z-20 flex gap-2 overflow-x-auto bg-[var(--bg)] px-4 py-3">
+      <div className="sticky top-0 z-20 flex gap-2 overflow-x-auto bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:justify-center">
         <button type="button" onClick={() => setCat("all")} className={`chip shrink-0 px-4 py-2 ${cat === "all" ? "bg-[var(--accent)] text-white" : "bg-white text-[var(--dim)] border border-[var(--border)]"}`}>All</button>
         {data.categories.map((c) => (
           <button key={c.id} type="button" onClick={() => setCat(c.id)} className={`chip shrink-0 px-4 py-2 ${cat === c.id ? "bg-[var(--accent)] text-white" : "bg-white text-[var(--dim)] border border-[var(--border)]"}`}>{c.name}{c.nameNe ? ` · ${c.nameNe}` : ""}</button>
@@ -196,7 +196,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
           if (!items.length) return null;
           return (
             <section key={c.id}>
-              <h2 className="mb-3 text-lg font-extrabold">{c.name} {c.nameNe && <span className="text-sm font-medium text-[var(--dim)]">{c.nameNe}</span>}</h2>
+              <h2 className="mb-3 text-center text-lg font-extrabold">{c.name} {c.nameNe && <span className="text-sm font-medium text-[var(--dim)]">{c.nameNe}</span>}</h2>
               <div className="space-y-3">
                 {items.map((item) => (
                   <article key={item.id} className="card flex gap-3 p-4">
@@ -225,7 +225,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
         {!visible.length && <p className="py-10 text-center text-[var(--dim)]">No dishes match your search.</p>}
         {history.length > 0 && !placed && (
           <section className="card p-4">
-            <h2 className="font-bold">Your recent orders here</h2>
+            <h2 className="text-center font-bold">Your recent orders here</h2>
             <div className="mt-2 flex flex-wrap gap-2">
               {history.map((h) => (
                 <button key={h.orderId} type="button" className="btn btn-mint" onClick={() => setPlaced({ orderId: h.orderId, orderNo: h.orderNo, total: 0 })}>Track #{h.orderNo}</button>
