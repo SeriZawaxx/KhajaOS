@@ -668,7 +668,7 @@ export function Orders({ ws, mutate, notify, branchId, go }: { ws: Workspace; mu
                         <span className="chip bg-blue-50 font-bold text-blue-700"><CreditCard size={14} /> Debt {rs(balance)}</span>
                       )}
                       {lastMethod && <span className="flex items-center gap-1 font-semibold text-[var(--dim)]"><Banknote size={15} /> {lastMethod}</span>}
-                      <StatusChip status={o.status} />
+                      {o.status !== "cancelled" && <StatusChip status={o.status} />}
                     </span>
                   </td>
                 </tr>
