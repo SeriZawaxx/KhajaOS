@@ -1,0 +1,338 @@
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { ArrowLeft, CheckCircle2, Minus, Plus, Search, ShoppingBag, Star, Trash2 } from "lucide-react";
+import { api } from "./api";
+
+const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) });
+import { Field, Modal, StatusChip, npr, titleCase, type Category, type MenuItem } from "./ui";
+
+interface CartLine { key: string; item: MenuItem; qty: number; variant: string; addons: string[]; note: string; unitPrice: number }
+interface MenuData {
+  restaurant: { id: string; name: string; slug: string; city: string; phone: string; serviceRate: number; vatRate: number };
+  categories: Category[]; items: MenuItem[];
+  branches: { id: string; name: string }[]; tables: { id: string; name: string; branchId: string; status: string; receiveOrders: number }[];
+}
+
+export function Customer({ slug, tableId: scannedTableId = "", branchId: scannedBranchId = "", orderType = "", onBack }: { slug: string; tableId?: string; branchId?: string; orderType?: string; onBack: () => void }) {
+  const menu = useQuery({ queryKey: ["customer-menu", slug], queryFn: async () => (await api.customerMenu({ slug })) as MenuData });
+  const [search, setSearch] = useState("");
+  const [cat, setCat] = useState("all");
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [customizing, setCustomizing] = useState<MenuItem | null>(null);
+  const [showCart, setShowCart] = useState(false);
+  const [type, setType] = useState(orderType === "takeaway" ? "takeaway" : "dine_in");
+  const [tableId, setTableId] = useState(scannedTableId);
+  const [tableLocked, setTableLocked] = useState(!!scannedTableId);
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [error, setError] = useState("");
+  const [placed, setPlaced] = useState<{ orderId: string; orderNo: number; total: number } | null>(null);
+  const [history, setHistory] = useState<{ orderId: string; orderNo: number }[]>(() => {
+    try { return JSON.parse(localStorage.getItem(`khaja-orders-${slug}`) ?? "[]") as { orderId: string; orderNo: number }[]; } catch { return []; }
+  });
+  const [rating, setRating] = useState(5);
+  const [comment, setComment] = useState("");
+  const [feedbackSent, setFeedbackSent] = useState(false);
+
+  const track = useQuery({
+    queryKey: ["track", placed?.orderId],
+    queryFn: async () => api.trackOrder({ orderId: placed?.orderId ?? "" }),
+    enabled: !!placed, refetchInterval: 5000,
+  });
+
+  const data = menu.data;
+  const visible = useMemo(() => (data?.items ?? []).filter((i) =>
+    (cat === "all" || i.categoryId === cat) &&
+    (`${i.name} ${i.nameNe} ${i.description}`.toLowerCase().includes(search.toLowerCase()))), [data, cat, search]);
+  const subtotal = cart.reduce((t, l) => t + l.unitPrice * l.qty, 0);
+  const service = type === "dine_in" && data ? Math.round(subtotal * data.restaurant.serviceRate / 100) : 0;
+  const vat = data ? Math.round((subtotal + service) * data.restaurant.vatRate / 100) : 0;
+
+  const scannedTable = data?.tables.find((t) => t.id === scannedTableId);
+  const scannedBranch = data?.branches.find((b) => b.id === scannedBranchId);
+  const branchTables = scannedBranch ? (data?.tables.filter((t) => t.branchId === scannedBranch.id) ?? []) : (data?.tables ?? []);
+  useEffect(() => { if (data && !tableId && branchTables[0]) setTableId(branchTables[0].id); }, [data, tableId, branchTables]);
+
+  const addLine = (line: CartLine) => {
+    setCart((prev) => {
+      const existing = prev.find((l) => l.key === line.key);
+      if (existing) return prev.map((l) => (l.key === line.key ? { ...l, qty: l.qty + line.qty } : l));
+      return [...prev, line];
+    });
+    setCustomizing(null);
+  };
+  const orderingPaused = !!scannedTable && !scannedTable.receiveOrders;
+  const placeOrder = async () => {
+    setError("");
+    if (orderingPaused) { setError(`Ordering is paused for Table ${scannedTable?.name} right now. Please ask a staff member for help.`); return; }
+    if (!cart.length) { setError("Your cart is empty."); return; }
+    if (type === "dine_in" && !tableId) { setError("Please choose your table."); return; }
+    try {
+      const res = await api.guestOrder({
+        slug,
+        payload: {
+          type, tableId, customerName: name, customerPhone: phone, branchId: scannedTable?.branchId ?? scannedBranch?.id ?? data?.branches[0]?.id ?? "",
+          items: cart.map((l) => ({ menuItemId: l.item.id, qty: l.qty, variant: l.variant, addons: l.addons, note: l.note })),
+        },
+      }) as { orderId: string; orderNo: number; total: number };
+      setPlaced(res);
+      setCart([]); setShowCart(false);
+      const next = [{ orderId: res.orderId, orderNo: res.orderNo }, ...history].slice(0, 10);
+      setHistory(next);
+      localStorage.setItem(`khaja-orders-${slug}`, JSON.stringify(next));
+    } catch (e) { setError(e instanceof Error ? e.message : "Could not place the order."); }
+  };
+
+  if (menu.isPending) return <div className="p-10 text-center text-[var(--dim)]">Loading menu…</div>;
+  if (menu.error || !data) return (
+    <div className="mx-auto max-w-md p-6 pt-16 text-center">
+      <p className="font-bold">This menu is not available</p>
+      <p className="mt-1 text-sm text-[var(--dim)]">{menu.error instanceof Error ? menu.error.message : "Check the menu code and try again."}</p>
+      <button type="button" onClick={onBack} className="btn btn-primary mt-5">Back to KhajaOS</button>
+    </div>
+  );
+
+  const tracked = track.data as { order: { orderNo: number; status: string; total: number; paidPaisa: number }; items: { name: string; qty: number; status: string; variant: string }[] } | undefined;
+
+  return (
+    <div className="mx-auto min-h-screen max-w-2xl pb-28">
+      <header className="bg-[var(--accent-dark)] px-4 pb-6 pt-safe text-white">
+        <button type="button" onClick={onBack} className="mt-3 flex items-center gap-1 text-sm font-medium text-emerald-100"><ArrowLeft size={16} /> KhajaOS</button>
+        <h1 className="mt-3 text-3xl font-extrabold">{data.restaurant.name}</h1>
+        <p className="mt-1 text-sm text-emerald-100">{data.restaurant.city}{data.restaurant.phone ? ` · ${data.restaurant.phone}` : ""} · Menu code: {data.restaurant.slug}</p>
+        {!scannedTable && scannedBranch && (
+          <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-extrabold text-[var(--accent-dark)]">
+            {scannedBranch.name} branch — ordering from this branch
+          </p>
+        )}
+        {!scannedTable && orderType === "takeaway" && (
+          <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-extrabold text-[var(--accent-dark)]">
+            Takeaway — order ahead, pick up at the counter
+          </p>
+        )}
+        {scannedTable && (
+          <p className="mt-3 inline-flex items-center gap-2 rounded-full bg-white px-4 py-1.5 text-sm font-extrabold text-[var(--accent-dark)]">
+            Table {scannedTable.name} — you are ordering for this table
+          </p>
+        )}
+        {orderingPaused && (
+          <p role="alert" className="mt-3 rounded-xl bg-amber-100 px-4 py-3 text-sm font-bold text-amber-900">
+            Ordering is paused for this table right now — please ask a staff member and they will take your order.
+          </p>
+        )}
+        <div className="relative mt-4">
+          <Search size={17} className="absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" />
+          <input aria-label="Search menu" placeholder="Search momo, thakali, chiya…" value={search} onChange={(e) => setSearch(e.target.value)}
+            className="w-full rounded-xl border-0 py-3 pl-10 pr-3 text-sm text-[var(--text)] outline-none" />
+        </div>
+      </header>
+
+      {placed && tracked && (
+        <section className="card mx-4 mt-4 border-[var(--accent)] p-5" aria-label="Order tracking">
+          <div className="flex items-center justify-between">
+            <h2 className="flex items-center gap-2 font-extrabold"><CheckCircle2 className="text-[var(--accent)]" /> Order #{tracked.order.orderNo}</h2>
+            <StatusChip status={tracked.order.status} />
+          </div>
+          <div className="mt-4 flex items-center gap-1">
+            {["new", "accepted", "preparing", "ready", "served"].map((step, i) => {
+              const steps = ["new", "accepted", "preparing", "ready", "served", "completed"];
+              const done = steps.indexOf(tracked.order.status) >= i;
+              return <div key={step} className="flex-1"><div className={`h-1.5 rounded-full ${done ? "bg-[var(--accent)]" : "bg-[var(--border)]"}`} /><p className="mt-1 text-center text-[11px] font-medium text-[var(--dim)]">{titleCase(step)}</p></div>;
+            })}
+          </div>
+          <ul className="mt-3 space-y-1 text-sm">
+            {tracked.items.map((i, idx) => <li key={idx} className="flex justify-between"><span>{i.qty} × {i.name}{i.variant ? ` (${i.variant})` : ""}</span><span className="text-[var(--dim)]">{titleCase(i.status)}</span></li>)}
+          </ul>
+          <p className="tnum mt-3 text-sm font-bold">Total {npr(tracked.order.total)}{tracked.order.paidPaisa >= tracked.order.total ? " · Paid" : " · Pay at counter or to your waiter"}</p>
+          {!feedbackSent ? (
+            <div className="mt-4 border-t border-[var(--border)] pt-4">
+              <p className="text-sm font-semibold">How was your experience?</p>
+              <div className="mt-2 flex gap-1">
+                {[1, 2, 3, 4, 5].map((r) => (
+                  <button key={r} type="button" aria-label={`${r} stars`} onClick={() => setRating(r)}>
+                    <Star size={26} className={r <= rating ? "fill-[var(--warn)] text-[var(--warn)]" : "text-[var(--border)]"} />
+                  </button>
+                ))}
+              </div>
+              <textarea {...FIELDS.submitFeedback.comment} aria-label="Feedback comment" className="inp mt-2" rows={2} placeholder="Tell the restaurant…" value={comment} onChange={(e) => setComment(e.target.value)} />
+              <button type="button" className="btn btn-mint mt-2" onClick={async () => {
+                await api.submitFeedback({ restaurantId: data.restaurant.id, orderId: placed.orderId, name: name || "Guest", rating, comment });
+                setFeedbackSent(true);
+              }}>Send feedback</button>
+            </div>
+          ) : <p className="mt-3 text-sm font-medium text-[var(--accent-dark)]">Thanks for your feedback.</p>}
+        </section>
+      )}
+
+      <div className="sticky top-0 z-20 flex gap-2 overflow-x-auto bg-[var(--bg)] px-4 py-3">
+        <button type="button" onClick={() => setCat("all")} className={`chip shrink-0 px-4 py-2 ${cat === "all" ? "bg-[var(--accent)] text-white" : "bg-white text-[var(--dim)] border border-[var(--border)]"}`}>All</button>
+        {data.categories.map((c) => (
+          <button key={c.id} type="button" onClick={() => setCat(c.id)} className={`chip shrink-0 px-4 py-2 ${cat === c.id ? "bg-[var(--accent)] text-white" : "bg-white text-[var(--dim)] border border-[var(--border)]"}`}>{c.name}{c.nameNe ? ` · ${c.nameNe}` : ""}</button>
+        ))}
+      </div>
+
+      <main className="space-y-6 px-4">
+        {data.categories.filter((c) => cat === "all" || c.id === cat).map((c) => {
+          const items = visible.filter((i) => i.categoryId === c.id);
+          if (!items.length) return null;
+          return (
+            <section key={c.id}>
+              <h2 className="mb-3 text-lg font-extrabold">{c.name} {c.nameNe && <span className="text-sm font-medium text-[var(--dim)]">{c.nameNe}</span>}</h2>
+              <div className="space-y-3">
+                {items.map((item) => (
+                  <article key={item.id} className="card flex gap-3 p-4">
+                    {item.imageUrl
+                      ? <img src={item.imageUrl} alt={item.name} className="h-20 w-20 shrink-0 rounded-xl object-cover" />
+                      : <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-[var(--mint)] text-2xl font-extrabold text-[var(--accent-dark)]">{item.name.slice(0, 1)}</div>}
+                    <div className="min-w-0 flex-1">
+                      <h3 className="font-bold">{item.name} {item.nameNe && <span className="text-sm font-medium text-[var(--dim)]">{item.nameNe}</span>}</h3>
+                      <p className="mt-0.5 line-clamp-2 text-sm text-[var(--dim)]">{item.description}</p>
+                      <div className="mt-2 flex items-center justify-between">
+                        <span className="tnum font-extrabold text-[var(--accent-dark)]">
+                          {item.discountPct > 0 && <span className="mr-1 text-sm font-medium text-[var(--dim)] line-through">{npr(item.pricePaisa)}</span>}
+                          {npr(Math.round(item.pricePaisa * (1 - item.discountPct / 100)))}
+                        </span>
+                        <button type="button" disabled={!!item.soldOut} onClick={() => setCustomizing(item)} className="btn btn-primary px-4 py-1.5 text-sm">
+                          {item.soldOut ? "Sold out" : "Add"}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            </section>
+          );
+        })}
+        {!visible.length && <p className="py-10 text-center text-[var(--dim)]">No dishes match your search.</p>}
+        {history.length > 0 && !placed && (
+          <section className="card p-4">
+            <h2 className="font-bold">Your recent orders here</h2>
+            <div className="mt-2 flex flex-wrap gap-2">
+              {history.map((h) => (
+                <button key={h.orderId} type="button" className="btn btn-mint" onClick={() => setPlaced({ orderId: h.orderId, orderNo: h.orderNo, total: 0 })}>Track #{h.orderNo}</button>
+              ))}
+            </div>
+          </section>
+        )}
+      </main>
+
+      {cart.length > 0 && (
+        <div className="fixed inset-x-0 bottom-0 z-30 px-4 pb-safe">
+          <button type="button" onClick={() => setShowCart(true)} className="btn btn-primary mx-auto mb-3 flex w-full max-w-2xl justify-between px-5 py-3.5 text-base shadow-xl">
+            <span className="flex items-center gap-2"><ShoppingBag size={19} /> {cart.reduce((t, l) => t + l.qty, 0)} items</span>
+            <span className="tnum">View cart · {npr(subtotal)}</span>
+          </button>
+        </div>
+      )}
+
+      {customizing && <Customize item={customizing} onClose={() => setCustomizing(null)} onAdd={addLine} />}
+      {showCart && (
+        <Modal title="Your order" onClose={() => setShowCart(false)} wide>
+          <div className="space-y-3">
+            {cart.map((l) => (
+              <div key={l.key} className="flex items-center gap-3 rounded-xl border border-[var(--border)] p-3">
+                <div className="flex-1">
+                  <p className="text-sm font-bold">{l.item.name}{l.variant ? ` · ${l.variant}` : ""}</p>
+                  {l.addons.length > 0 && <p className="text-xs text-[var(--dim)]">+ {l.addons.join(", ")}</p>}
+                  {l.note && <p className="text-xs text-[var(--dim)]">“{l.note}”</p>}
+                  <p className="tnum text-sm font-semibold text-[var(--accent-dark)]">{npr(l.unitPrice * l.qty)}</p>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button type="button" aria-label="Decrease quantity" className="btn btn-ghost px-2" onClick={() => setCart(cart.map((x) => x.key === l.key ? { ...x, qty: Math.max(1, x.qty - 1) } : x))}><Minus size={15} /></button>
+                  <span className="tnum w-6 text-center font-bold">{l.qty}</span>
+                  <button type="button" aria-label="Increase quantity" className="btn btn-ghost px-2" onClick={() => setCart(cart.map((x) => x.key === l.key ? { ...x, qty: x.qty + 1 } : x))}><Plus size={15} /></button>
+                  <button type="button" aria-label="Remove item" className="btn btn-danger px-2" onClick={() => setCart(cart.filter((x) => x.key !== l.key))}><Trash2 size={15} /></button>
+                </div>
+              </div>
+            ))}
+            <div className="grid grid-cols-3 gap-2">
+              {[["dine_in", "Dine-in"], ["takeaway", "Takeaway"], ["delivery", "Delivery"]].map(([v, label]) => (
+                <button key={v} type="button" onClick={() => setType(v ?? "dine_in")} className={`btn ${type === v ? "btn-primary" : "btn-ghost"}`}>{label}</button>
+              ))}
+            </div>
+            {type === "dine_in" && (tableLocked && scannedTable ? (
+              <div className="flex items-center justify-between rounded-xl bg-[var(--mint)] px-4 py-3">
+                <span className="text-sm font-bold text-[var(--accent-dark)]">Ordering for Table {scannedTable.name} (scanned QR)</span>
+                <button type="button" className="text-sm font-semibold text-[var(--accent-dark)] underline" onClick={() => setTableLocked(false)}>Change</button>
+              </div>
+            ) : (
+              <Field label="Your table">
+                <select aria-label="Your table" className="inp" value={tableId} onChange={(e) => setTableId(e.target.value)}>
+                  {branchTables.map((t) => <option key={t.id} value={t.id}>Table {t.name}</option>)}
+                </select>
+              </Field>
+            ))}
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Name (optional)"><input {...FIELDS.submitFeedback.name} aria-label="Your name" className="inp" value={name} onChange={(e) => setName(e.target.value)} /></Field>
+              <Field label="Phone (optional)"><input aria-label="Your phone" className="inp" value={phone} onChange={(e) => setPhone(e.target.value)} /></Field>
+            </div>
+            <dl className="space-y-1 rounded-xl bg-[var(--bg)] p-4 text-sm">
+              <div className="flex justify-between"><dt>Subtotal</dt><dd className="tnum">{npr(subtotal)}</dd></div>
+              {service > 0 && <div className="flex justify-between"><dt>Service charge ({data.restaurant.serviceRate}%)</dt><dd className="tnum">{npr(service)}</dd></div>}
+              <div className="flex justify-between"><dt>VAT ({data.restaurant.vatRate}%)</dt><dd className="tnum">{npr(vat)}</dd></div>
+              <div className="flex justify-between border-t border-[var(--border)] pt-2 text-base font-extrabold"><dt>Total</dt><dd className="tnum">{npr(subtotal + service + vat)}</dd></div>
+            </dl>
+            {error && <p role="alert" className="text-sm font-medium text-[var(--danger)]">{error}</p>}
+            <button type="button" onClick={placeOrder} disabled={orderingPaused} className="btn btn-primary w-full py-3 text-base disabled:opacity-50">{orderingPaused ? "Ordering paused for this table" : "Confirm order"}</button>
+            <p className="text-center text-xs text-[var(--dim)]">No registration needed. Pay at the counter, to your waiter, or by wallet QR after ordering.</p>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function Customize({ item, onClose, onAdd }: { item: MenuItem; onClose: () => void; onAdd: (l: CartLine) => void }) {
+  const [variant, setVariant] = useState(item.variants[0]?.name ?? "");
+  const [addons, setAddons] = useState<string[]>([]);
+  const [qty, setQty] = useState(1);
+  const [note, setNote] = useState("");
+  const base = Math.round(item.pricePaisa * (1 - item.discountPct / 100));
+  const unit = base + (item.variants.find((v) => v.name === variant)?.pricePaisa ?? 0)
+    + item.addons.filter((a) => addons.includes(a.name)).reduce((t, a) => t + a.pricePaisa, 0);
+  return (
+    <Modal title={item.name} onClose={onClose}>
+      <p className="text-sm text-[var(--dim)]">{item.description}</p>
+      {item.variants.length > 0 && (
+        <div className="mt-4">
+          <p className="lbl">Size / variant</p>
+          <div className="flex flex-wrap gap-2">
+            {item.variants.map((v) => (
+              <button key={v.name} type="button" onClick={() => setVariant(v.name)} className={`btn ${variant === v.name ? "btn-primary" : "btn-ghost"}`}>
+                {v.name} {v.pricePaisa !== 0 && <span className="tnum">({v.pricePaisa > 0 ? "+" : "−"}{npr(Math.abs(v.pricePaisa))})</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      {item.addons.length > 0 && (
+        <div className="mt-4">
+          <p className="lbl">Extras</p>
+          <div className="space-y-2">
+            {item.addons.map((a) => (
+              <label key={a.name} className="flex items-center justify-between rounded-xl border border-[var(--border)] px-3 py-2.5 text-sm">
+                <span className="flex items-center gap-2">
+                  <input type="checkbox" aria-label={a.name} checked={addons.includes(a.name)}
+                    onChange={(e) => setAddons(e.target.checked ? [...addons, a.name] : addons.filter((x) => x !== a.name))} />
+                  {a.name}
+                </span>
+                <span className="tnum font-semibold">+{npr(a.pricePaisa)}</span>
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="mt-4"><Field label="Special instructions"><input aria-label="Special instructions" className="inp" placeholder="Less spicy, no onion…" value={note} onChange={(e) => setNote(e.target.value)} /></Field></div>
+      <div className="mt-5 flex items-center justify-between">
+        <div className="flex items-center gap-2">
+          <button type="button" aria-label="Decrease quantity" className="btn btn-ghost px-2.5" onClick={() => setQty(Math.max(1, qty - 1))}><Minus size={16} /></button>
+          <span className="tnum w-7 text-center text-lg font-extrabold">{qty}</span>
+          <button type="button" aria-label="Increase quantity" className="btn btn-ghost px-2.5" onClick={() => setQty(qty + 1)}><Plus size={16} /></button>
+        </div>
+        <button type="button" className="btn btn-primary px-6" onClick={() => onAdd({
+          key: `${item.id}|${variant}|${addons.sort().join(",")}|${note}`, item, qty, variant, addons, note, unitPrice: unit,
+        })}>Add · {npr(unit * qty)}</button>
+      </div>
+    </Modal>
+  );
+}

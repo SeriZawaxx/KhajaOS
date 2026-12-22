@@ -1,0 +1,16 @@
+[build]
+  command = "npm run build"
+  publish = "dist"
+  functions = "netlify/functions"
+
+# Guest menu links: /menu/{slug} and /?menu={slug}&table={tableId}
+# both serve the SPA; the app reads menu/table/branch/type from the URL.
+[[redirects]]
+  from = "/menu/*"
+  to = "/index.html"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
