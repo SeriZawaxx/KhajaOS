@@ -50,9 +50,12 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
     const prevBg = document.body.style.background;
     const meta = document.querySelector('meta[name="theme-color"]');
     const prevTheme = meta?.getAttribute("content") ?? "";
+    document.body.style.background = "#20B486";
+    document.documentElement.style.background = "#20B486";
     meta?.setAttribute("content", "#20B486");
     return () => {
       document.body.style.background = prevBg;
+      document.documentElement.style.background = "";
       if (meta && prevTheme) meta.setAttribute("content", prevTheme);
     };
   }, []);
@@ -151,7 +154,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
 
   return (
     <div className="mx-auto min-h-screen max-w-2xl bg-[var(--bg)] pb-28">
-      <header className="-mt-px rounded-b-[32px] bg-gradient-to-b from-[var(--accent)] to-[var(--accent-dark)] px-4 pb-12 pt-safe text-white shadow-lg">
+      <header className="-mt-px rounded-b-[32px] bg-gradient-to-b from-[var(--accent)] to-[var(--accent-dark)] px-4 pb-10 pt-safe text-white shadow-lg">
         {!fromQr && <button type="button" onClick={onBack} className="mt-3 flex items-center gap-1 text-sm font-medium text-emerald-100"><ArrowLeft size={16} /> KhajaOS</button>}
         {placed && tracked && (
           <section className="mt-3 rounded-3xl bg-white p-4 text-[var(--text)] shadow-xl" aria-label="Order tracking">
@@ -206,7 +209,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
           </p>
         )}
       </header>
-      <div className="relative z-10 -mt-7 px-4">
+      <div className="relative z-10 mx-auto -mt-6 max-w-md px-4">
         <MomoIcon className="absolute left-7 top-1/2 h-6 w-6 -translate-y-1/2 text-[var(--accent)]" />
         <input aria-label="Search menu" placeholder="Search menu items..." value={search} onChange={(e) => setSearch(e.target.value)}
           className="w-full rounded-full border-0 bg-white py-3.5 pl-12 pr-4 text-sm text-[var(--text)] shadow-lg outline-none ring-[var(--accent)] transition-shadow placeholder:text-[var(--dim)] focus:ring-4 focus:ring-emerald-300/50" />
@@ -249,7 +252,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
         </section>
       )}
 
-      <div className="no-scrollbar sticky top-0 z-20 flex gap-2 overflow-x-auto bg-[var(--bg)] px-4 pb-3 pt-4">
+      <div className="no-scrollbar sticky top-0 z-20 flex gap-2 overflow-x-auto bg-[var(--bg)]/95 px-4 py-3 backdrop-blur">
         <button type="button" onClick={() => setCat("all")} className={`chip shrink-0 px-4 py-2 ${cat === "all" ? "bg-[var(--accent)] text-white" : "bg-white text-[var(--dim)] border border-[var(--border)]"}`}>🥟 All Items</button>
         {data.categories.map((c) => (
           <button key={c.id} type="button" onClick={() => setCat(c.id)} className={`chip shrink-0 px-4 py-2 ${cat === c.id ? "bg-[var(--accent)] text-white" : "bg-white text-[var(--dim)] border border-[var(--border)]"}`}>{c.name}{c.nameNe ? ` · ${c.nameNe}` : ""}</button>
