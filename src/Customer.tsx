@@ -38,7 +38,6 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [trackerOpen, setTrackerOpen] = useState(true);
   const [cartPulse, setCartPulse] = useState(0);
-  const [addedToast, setAddedToast] = useState("");
   const cartBtnRef = useRef<HTMLButtonElement>(null);
 
   const track = useQuery({
@@ -113,9 +112,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
         setCartPulse((v) => v + 1);
       }
     } catch { setCartPulse((v) => v + 1); }
-    setAddedToast(`${line.item.name} added to cart!`);
     try { navigator.vibrate?.([35]); } catch { /* ignore */ }
-    window.setTimeout(() => setAddedToast(""), 2200);
   };
   const orderingClosed = data?.restaurant.orderingOpen === 0;
   const orderingPaused = orderingClosed || (!!scannedTable && !scannedTable.receiveOrders);
@@ -159,12 +156,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
     <div className="mx-auto min-h-screen max-w-2xl bg-[var(--bg)] pb-28">
       <header className="-mt-px rounded-b-[32px] bg-gradient-to-b from-[var(--accent)] to-[var(--accent-dark)] px-4 pb-10 pt-safe text-white shadow-lg">
         {!fromQr && <button type="button" onClick={onBack} className="mt-3 flex items-center gap-1 text-sm font-medium text-emerald-100"><ArrowLeft size={16} /> KhajaOS</button>}
-        {addedToast && (
-        <div role="status" className="toast-drop fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-full bg-[var(--accent-dark)] px-5 py-2.5 text-sm font-bold text-white shadow-xl">
-          ✓ {addedToast}
-        </div>
-      )}
-      {placed && tracked && (
+        {placed && tracked && (
           <section className="mt-3 rounded-3xl bg-white p-4 text-[var(--text)] shadow-xl" aria-label="Order tracking">
             <div className="flex items-center gap-2">
               <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-amber-800">● {tracked.order.status === "new" ? "Pending" : titleCase(tracked.order.status)}</span>
