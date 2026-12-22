@@ -597,12 +597,129 @@ export function Kds({ ws, mutate, notify }: { ws: Workspace; mutate: Mutate; not
   );
 }
 
+export function SettleBill({ ws, order, run, onClose }: { ws: Workspace; order: Order; run: Run; onClose: () => void }) {
+  const balance = Math.max(0, order.total - order.paidPaisa);
+  const [discountMode, setDiscountMode] = useState<"none" | "pct" | "rs">("none");
+  const [discountValue, setDiscountValue] = useState("");
+  const [method, setMethod] = useState<"Cash" | "Bank" | "Split">("Cash");
+  const [cashReceived, setCashReceived] = useState("");
+  const [splitCash, setSplitCash] = useState("");
+  const [busy, setBusy] = useState(false);
+  const r = ws.restaurant;
+  const extraDiscount = discountMode === "pct"
+    ? Math.round(order.subtotal * Math.min(100, Math.max(0, parseFloat(discountValue || "0"))) / 100)
+    : discountMode === "rs" ? Math.round(Math.max(0, parseFloat(discountValue || "0")) * 100) : 0;
+  const newDiscount = Math.min(order.subtotal, order.discount + extraDiscount);
+  const netTotal = (() => {
+    if (!extraDiscount) return order.total;
+    if (r?.taxInclusive) return order.subtotal - newDiscount;
+    const service = order.type === "dine_in" ? Math.round((order.subtotal - newDiscount) * (r?.serviceRate ?? 10) / 100) : 0;
+    const tax = Math.round((order.subtotal - newDiscount + service) * (r?.vatRate ?? 13) / 100);
+    return order.subtotal - newDiscount + service + tax;
+  })();
+  const netPayable = Math.max(0, netTotal - order.paidPaisa);
+  const received = Math.round(parseFloat(cashReceived || "0") * 100);
+  const change = Math.max(0, received - netPayable);
+  const splitCashPaisa = Math.min(netPayable, Math.round(parseFloat(splitCash || "0") * 100));
+  const splitBankPaisa = netPayable - splitCashPaisa;
+
+  const confirm = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (extraDiscount > 0) await run("order.discount", { id: order.id, discountPaisa: newDiscount }, "Discount applied.");
+      if (netPayable > 0) {
+        if (method === "Split") {
+          if (splitCashPaisa > 0) await run("order.pay", { id: order.id, method: "Cash", amountPaisa: splitCashPaisa }, "Cash part recorded.");
+          if (splitBankPaisa > 0) await run("order.pay", { id: order.id, method: "Bank transfer", amountPaisa: splitBankPaisa }, "Bank part recorded.");
+        } else {
+          await run("order.pay", { id: order.id, method: method === "Bank" ? "Bank transfer" : "Cash", amountPaisa: netPayable }, `${ordLabel(order.orderNo)} marked paid.`);
+        }
+      } else {
+        await run("order.status", { id: order.id, status: "completed" }, `${ordLabel(order.orderNo)} settled.`);
+      }
+      onClose();
+    } finally { setBusy(false); }
+  };
+
+  const seg = (active: boolean) => `flex-1 rounded-xl border px-3 py-2.5 text-sm font-bold transition-colors ${active ? "border-[var(--accent)] bg-[var(--mint)] text-[var(--accent-dark)]" : "border-[var(--border)] bg-white text-[var(--dim)]"}`;
+  return (
+    <Modal title={`🧾 Settle bill · ${ordLabel(order.orderNo)}`} onClose={onClose}>
+      <div className="space-y-4">
+        <div className="flex items-center justify-between text-sm">
+          <span className="text-[var(--dim)]">Bill total{order.paidPaisa > 0 ? ` (already paid ${rs(order.paidPaisa)})` : ""}</span>
+          <span className="tnum font-semibold">{rs(balance)}</span>
+        </div>
+        <div>
+          <p className="mb-2 text-sm font-bold">Discount</p>
+          <div className="flex gap-2">
+            <button type="button" className={seg(discountMode === "none")} onClick={() => setDiscountMode("none")}>None</button>
+            <button type="button" className={seg(discountMode === "pct")} onClick={() => setDiscountMode("pct")}>%</button>
+            <button type="button" className={seg(discountMode === "rs")} onClick={() => setDiscountMode("rs")}>Rs</button>
+          </div>
+          {discountMode !== "none" && (
+            <input aria-label="Discount value" type="number" min="0" autoFocus className="inp mt-2"
+              placeholder={discountMode === "pct" ? "Discount percent, e.g. 10" : "Discount amount in Rs"}
+              value={discountValue} onChange={(e) => setDiscountValue(e.target.value)} />
+          )}
+        </div>
+        <div className="flex items-center justify-between border-y border-[var(--border)] py-3">
+          <span className="font-extrabold">Net payable</span>
+          <span className="tnum text-lg font-extrabold">{rs(netPayable)}</span>
+        </div>
+        <div>
+          <p className="mb-2 text-sm font-bold">Payment method</p>
+          <div className="flex gap-2">
+            <button type="button" className={seg(method === "Cash")} onClick={() => setMethod("Cash")}>💵 Cash</button>
+            <button type="button" className={seg(method === "Bank")} onClick={() => setMethod("Bank")}>🏦 Bank</button>
+            <button type="button" className={seg(method === "Split")} onClick={() => setMethod("Split")}>🔀 Split</button>
+          </div>
+        </div>
+        {method === "Cash" && (
+          <>
+            <Field label="Cash received">
+              <input aria-label="Cash received" type="number" min="0" className="inp" placeholder="0" value={cashReceived} onChange={(e) => setCashReceived(e.target.value)} />
+            </Field>
+            <div className="flex items-center justify-between rounded-2xl border border-emerald-200 bg-[var(--mint)] px-4 py-3.5">
+              <span className="font-bold text-[var(--accent-dark)]">Change to return</span>
+              <span className="tnum text-xl font-extrabold text-[var(--accent-dark)]">{rs(change)}</span>
+            </div>
+          </>
+        )}
+        {method === "Split" && (
+          <div className="space-y-2">
+            <Field label="Cash part (Rs)">
+              <input aria-label="Split cash amount" type="number" min="0" className="inp" placeholder="0" value={splitCash} onChange={(e) => setSplitCash(e.target.value)} />
+            </Field>
+            <div className="flex items-center justify-between rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-sm">
+              <span className="font-bold">Bank part</span>
+              <span className="tnum font-extrabold">{rs(splitBankPaisa)}</span>
+            </div>
+          </div>
+        )}
+        {method === "Bank" && (
+          <p className="rounded-2xl border border-[var(--border)] bg-[var(--bg)] px-4 py-3 text-sm text-[var(--dim)]">
+            Recorded as bank transfer / QR payment received. {ws.restaurant?.paymentQrUrl ? "Your merchant QR is on the guest bill." : "Upload a merchant QR in Settings → Restaurant to show it on bills."}
+          </p>
+        )}
+        <div className="flex gap-2 pt-1">
+          <button type="button" className="btn btn-ghost flex-1 py-3" onClick={onClose}>Cancel</button>
+          <button type="button" disabled={busy} className="btn flex-1 py-3 font-bold text-white" style={{ background: "var(--accent)" }} onClick={() => void confirm()}>
+            ✓ {busy ? "Settling…" : "Confirm Paid"}
+          </button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
 export function Orders({ ws, mutate, notify, branchId, go }: { ws: Workspace; mutate: Mutate; notify: (m: string) => void; branchId: string; go?: (view: string) => void }) {
   const [error, setError] = useState("");
   const run = useRun(mutate, notify, setError);
   const [status, setStatus] = useState("all");
   const [search, setSearch] = useState("");
   const [detail, setDetail] = useState<Order | null>(null);
+  const [settling, setSettling] = useState<Order | null>(null);
   const orders = ws.orders.filter((o) => (!branchId || o.branchId === branchId)
     && (status === "all" || o.status === status)
     && (`${ordLabel(o.orderNo)} #${o.orderNo} ${o.customerName}`.toLowerCase().includes(search.toLowerCase())));
@@ -662,10 +779,10 @@ export function Orders({ ws, mutate, notify, branchId, go }: { ws: Workspace; mu
                         : balance === 0
                           ? <span className="chip bg-[var(--mint)] font-bold text-[var(--accent-dark)]"><CheckCircle2 size={14} /> Paid</span>
                           : o.paidPaisa > 0
-                            ? <span className="chip bg-amber-50 font-bold text-amber-700">Partial</span>
-                            : <span className="chip bg-amber-50 font-bold text-amber-700">Unpaid</span>}
+                            ? <button type="button" title="Settle bill" onClick={() => setSettling(o)} className="chip cursor-pointer bg-amber-50 font-bold text-amber-700 hover:bg-amber-100">Partial · Settle</button>
+                            : <button type="button" title="Settle bill" onClick={() => setSettling(o)} className="chip cursor-pointer bg-amber-50 font-bold text-amber-700 hover:bg-amber-100">Unpaid · Settle</button>}
                       {balance > 0 && o.status !== "cancelled" && (
-                        <span className="chip bg-blue-50 font-bold text-blue-700"><CreditCard size={14} /> Debt {rs(balance)}</span>
+                        <button type="button" title="Settle bill" onClick={() => setSettling(o)} className="chip cursor-pointer bg-blue-50 font-bold text-blue-700 hover:bg-blue-100"><CreditCard size={14} /> Debt {rs(balance)}</button>
                       )}
                       {lastMethod && <span className="flex items-center gap-1 font-semibold text-[var(--dim)]"><Banknote size={15} /> {lastMethod}</span>}
                       {o.status !== "cancelled" && <StatusChip status={o.status} />}
@@ -681,6 +798,7 @@ export function Orders({ ws, mutate, notify, branchId, go }: { ws: Workspace; mu
           : <p className="py-3 text-center text-sm text-[var(--dim)]">Showing {Math.min(orders.length, 100)} of {orders.length} orders</p>}
       </div>
       {detail && <OrderDetail ws={ws} order={ws.orders.find((o) => o.id === detail.id) ?? detail} run={run} onClose={() => setDetail(null)} />}
+      {settling && <SettleBill ws={ws} order={ws.orders.find((o) => o.id === settling.id) ?? settling} run={run} onClose={() => setSettling(null)} />}
     </div>
   );
 }

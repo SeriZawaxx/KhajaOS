@@ -613,6 +613,24 @@ export const Actions = {
           if (s(p, "tableId")) await db.update(schema.tables).set({ status: "occupied" }).where(eq(schema.tables.id, s(p, "tableId")));
           break;
         }
+        case "order.discount": {
+          need("pos");
+          const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, s(p, "id")));
+          if (!order || order.restaurantId !== rid) throw new Error("Order not found.");
+          if (order.status === "cancelled") throw new Error("Order is cancelled.");
+          const discount = Math.max(0, Math.min(order.subtotal, Math.round(n(p, "discountPaisa"))));
+          let serviceCharge = order.type === "dine_in" ? Math.round((order.subtotal - discount) * restaurant.serviceRate / 100) : 0;
+          let tax = Math.round((order.subtotal - discount + serviceCharge) * restaurant.vatRate / 100);
+          let total = order.subtotal - discount + serviceCharge + tax;
+          if (restaurant.taxInclusive) {
+            total = order.subtotal - discount;
+            tax = Math.round(total * restaurant.vatRate / (100 + restaurant.vatRate));
+            serviceCharge = order.type === "dine_in" ? Math.round((total - tax) * restaurant.serviceRate / (100 + restaurant.serviceRate)) : 0;
+          }
+          await db.update(schema.orders).set({ discount, serviceCharge, tax, total, updatedAt: Date.now() }).where(eq(schema.orders.id, order.id));
+          await audit(db, rid, user.name, "order.discount", `#${order.orderNo} discount NPR ${(discount / 100).toFixed(0)}`);
+          break;
+        }
         case "order.transfer": {
           need("tables");
           const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, s(p, "orderId")));
