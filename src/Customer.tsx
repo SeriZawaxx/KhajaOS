@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, CheckCircle2, Minus, Plus, Search, ShoppingBag, Star, Trash2 } from "lucide-react";
+import { ArrowLeft, Bell, CheckCircle2, ChevronDown, ChevronUp, Minus, Plus, ShoppingCart, Star, Trash2 } from "lucide-react";
 import { api } from "./api";
 
 const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) });
@@ -36,6 +36,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState("");
   const [feedbackSent, setFeedbackSent] = useState(false);
+  const [trackerOpen, setTrackerOpen] = useState(true);
 
   const track = useQuery({
     queryKey: ["track", placed?.orderId],
@@ -105,60 +106,72 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
 
   return (
     <div className="mx-auto min-h-screen max-w-2xl pb-28">
-      <header className="rounded-b-[28px] bg-[var(--accent-dark)] px-4 pb-6 pt-safe text-center text-white shadow-lg">
+      <header className="rounded-b-[32px] bg-gradient-to-br from-[var(--accent)] to-[var(--accent-dark)] px-4 pb-10 pt-safe text-white shadow-lg">
         <button type="button" onClick={onBack} className="mt-3 flex items-center gap-1 text-sm font-medium text-emerald-100"><ArrowLeft size={16} /> KhajaOS</button>
-        <div className="mt-3 flex items-center justify-center gap-3">
-          {data.restaurant.logoUrl
-            ? <img src={data.restaurant.logoUrl} alt={`${data.restaurant.name} logo`} className="h-11 w-11 shrink-0 rounded-xl bg-white object-cover shadow" />
-            : <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-xl font-extrabold text-[var(--accent-dark)] shadow">{data.restaurant.name.slice(0, 1)}</div>}
-          <h1 className="text-left text-2xl font-extrabold leading-tight">{data.restaurant.name}</h1>
+        {placed && tracked && (
+          <section className="mt-3 rounded-3xl bg-white p-4 text-[var(--text)] shadow-xl" aria-label="Order tracking">
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-amber-800">● {tracked.order.status === "new" ? "Pending" : titleCase(tracked.order.status)}</span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm font-extrabold">Order <span className="text-[var(--accent)]">#ORD-{String(tracked.order.orderNo).padStart(3, "0")}</span></p>
+                <p className="text-[11px] text-[var(--dim)]">just now{scannedTable ? ` · Table ${scannedTable.name}` : ""}</p>
+              </div>
+              <span className="tnum font-extrabold">{npr(tracked.order.total)}</span>
+              <button type="button" aria-label={trackerOpen ? "Collapse tracker" : "Expand tracker"} className="rounded-full bg-[var(--mint)] p-1.5 text-[var(--accent-dark)]" onClick={() => setTrackerOpen((v) => !v)}>
+                {trackerOpen ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+              </button>
+            </div>
+            {trackerOpen && (
+              <div className="mt-4 flex items-start">
+                {[["new", "🧾", "Placed"], ["preparing", "🔥", "Preparing"], ["ready", "🍽️", "Ready"], ["served", "🍴", "Served"], ["completed", "✓", "Done"]].map(([step, icon, label], i, arr) => {
+                  const order = ["new", "accepted", "preparing", "ready", "served", "completed"];
+                  const stepIdx = order.indexOf(step ?? "");
+                  const curIdx = order.indexOf(tracked.order.status);
+                  const done = curIdx >= stepIdx;
+                  const current = (step === "new" && curIdx <= 1) || step === tracked.order.status;
+                  return (
+                    <div key={step} className="relative flex flex-1 flex-col items-center">
+                      {i < arr.length - 1 && <span className={`absolute left-1/2 top-[17px] h-0.5 w-full ${done && curIdx > stepIdx ? "bg-[var(--accent)]" : "bg-[var(--border)]"}`} />}
+                      <span className={`relative z-10 flex h-9 w-9 items-center justify-center rounded-full text-sm ${done ? "bg-[var(--accent)] text-white" : "bg-[#EEF2F0] text-[var(--dim)]"} ${current ? "ring-4 ring-[var(--mint)]" : ""}`}>{icon}</span>
+                      <span className={`mt-1.5 text-[9px] font-extrabold uppercase tracking-wide ${done ? "text-[var(--accent-dark)]" : "text-[var(--dim)]"}`}>{label}</span>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+        <div className="mt-4 text-center">
+          {scannedTable ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-4 py-1.5 text-sm font-bold">🍽 Table {scannedTable.name}</span>
+          ) : scannedBranch ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-4 py-1.5 text-sm font-bold">{scannedBranch.name} branch</span>
+          ) : orderType === "takeaway" ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-4 py-1.5 text-sm font-bold">Takeaway — pick up at the counter</span>
+          ) : null}
+          <div className="mt-2.5 flex items-center justify-center gap-2.5">
+            {data.restaurant.logoUrl && <img src={data.restaurant.logoUrl} alt={`${data.restaurant.name} logo`} className="h-9 w-9 rounded-xl bg-white object-cover shadow" />}
+            <h1 className="text-[22px] font-extrabold leading-tight">{data.restaurant.name}</h1>
+          </div>
+          <p className="mt-1 text-[13px] text-emerald-100/90">Fresh • Fast • Delicious{data.restaurant.city ? ` · ${data.restaurant.city}` : ""}</p>
         </div>
-        <p className="mt-1.5 text-center text-[13px] text-emerald-100/90">{data.restaurant.city}{data.restaurant.phone ? ` · ${data.restaurant.phone}` : ""} · Menu code: {data.restaurant.slug}</p>
-        {!scannedTable && scannedBranch && (
-          <p className="mx-auto mt-3 flex w-fit max-w-full items-center justify-center gap-2 rounded-full bg-white px-4 py-1.5 text-center text-sm font-extrabold text-[var(--accent-dark)]">
-            {scannedBranch.name} branch — ordering from this branch
-          </p>
-        )}
-        {!scannedTable && orderType === "takeaway" && (
-          <p className="mx-auto mt-3 flex w-fit max-w-full items-center justify-center gap-2 rounded-full bg-white px-4 py-1.5 text-center text-sm font-extrabold text-[var(--accent-dark)]">
-            Takeaway — order ahead, pick up at the counter
-          </p>
-        )}
-        {scannedTable && (
-          <p className="mx-auto mt-3 flex w-fit max-w-full items-center justify-center gap-2 rounded-full bg-white px-4 py-1.5 text-center text-sm font-extrabold text-[var(--accent-dark)]">
-            Table {scannedTable.name} — you are ordering for this table
-          </p>
-        )}
-        {scannedTable && !orderingClosed && (
-          <button type="button" className="mx-auto mt-2.5 flex w-fit items-center justify-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-sm font-bold text-white"
-            onClick={async () => { try { await api.waiterCall({ slug, tableId: scannedTable.id }); setError("Waiter called — someone will come to your table."); } catch { setError("Could not call a waiter. Please wave to staff."); } }}>
-            🔔 Call waiter
-          </button>
-        )}
         {orderingPaused && (
           <p role="alert" className="mt-3 rounded-xl bg-amber-100 px-4 py-3 text-center text-sm font-bold text-amber-900">
             {orderingClosed ? "Online ordering is closed right now — you can browse the menu, and our staff will be happy to take your order." : "Ordering is paused for this table right now — please ask a staff member and they will take your order."}
           </p>
         )}
-        <div className="relative mx-auto mt-5 max-w-md">
-          <MomoIcon className="absolute left-3.5 top-1/2 h-6 w-6 -translate-y-1/2 text-[var(--accent)]" />
-          <input aria-label="Search menu" placeholder="Search momo, thakali, chiya…" value={search} onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-full border-0 bg-white py-3 pl-12 pr-4 text-sm text-[var(--text)] shadow-md outline-none ring-[var(--accent)] transition-shadow placeholder:text-[var(--dim)] focus:ring-4 focus:ring-emerald-300/50" />
-        </div>
       </header>
+      <div className="relative z-10 mx-auto -mt-6 max-w-md px-4">
+        <MomoIcon className="absolute left-7 top-1/2 h-6 w-6 -translate-y-1/2 text-[var(--accent)]" />
+        <input aria-label="Search menu" placeholder="Search menu items..." value={search} onChange={(e) => setSearch(e.target.value)}
+          className="w-full rounded-full border-0 bg-white py-3.5 pl-12 pr-4 text-sm text-[var(--text)] shadow-lg outline-none ring-[var(--accent)] transition-shadow placeholder:text-[var(--dim)] focus:ring-4 focus:ring-emerald-300/50" />
+      </div>
 
       {placed && tracked && (
         <section className="card mx-4 mt-4 border-[var(--accent)] p-5" aria-label="Order tracking">
           <div className="flex items-center justify-between">
             <h2 className="flex items-center gap-2 font-extrabold"><CheckCircle2 className="text-[var(--accent)]" /> Order #{tracked.order.orderNo}</h2>
             <StatusChip status={tracked.order.status} />
-          </div>
-          <div className="mt-4 flex items-center gap-1">
-            {["new", "accepted", "preparing", "ready", "served"].map((step, i) => {
-              const steps = ["new", "accepted", "preparing", "ready", "served", "completed"];
-              const done = steps.indexOf(tracked.order.status) >= i;
-              return <div key={step} className="flex-1"><div className={`h-1.5 rounded-full ${done ? "bg-[var(--accent)]" : "bg-[var(--border)]"}`} /><p className="mt-1 text-center text-[11px] font-medium text-[var(--dim)]">{titleCase(step)}</p></div>;
-            })}
           </div>
           <ul className="mt-3 space-y-1 text-sm">
             {tracked.items.map((i, idx) => <li key={idx} className="flex justify-between"><span>{i.qty} × {i.name}{i.variant ? ` (${i.variant})` : ""}</span><span className="text-[var(--dim)]">{titleCase(i.status)}</span></li>)}
@@ -192,7 +205,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
       )}
 
       <div className="sticky top-0 z-20 flex gap-2 overflow-x-auto bg-[var(--bg)]/95 px-4 py-3 backdrop-blur sm:justify-center">
-        <button type="button" onClick={() => setCat("all")} className={`chip shrink-0 px-4 py-2 ${cat === "all" ? "bg-[var(--accent)] text-white" : "bg-white text-[var(--dim)] border border-[var(--border)]"}`}>All</button>
+        <button type="button" onClick={() => setCat("all")} className={`chip shrink-0 px-4 py-2 ${cat === "all" ? "bg-[var(--accent)] text-white" : "bg-white text-[var(--dim)] border border-[var(--border)]"}`}>🥟 All Items</button>
         {data.categories.map((c) => (
           <button key={c.id} type="button" onClick={() => setCat(c.id)} className={`chip shrink-0 px-4 py-2 ${cat === c.id ? "bg-[var(--accent)] text-white" : "bg-white text-[var(--dim)] border border-[var(--border)]"}`}>{c.name}{c.nameNe ? ` · ${c.nameNe}` : ""}</button>
         ))}
@@ -204,28 +217,35 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
           if (!items.length) return null;
           return (
             <section key={c.id}>
-              <h2 className="mb-3 text-center text-lg font-extrabold">{c.name} {c.nameNe && <span className="text-sm font-medium text-[var(--dim)]">{c.nameNe}</span>}</h2>
-              <div className="space-y-3">
-                {items.map((item) => (
-                  <article key={item.id} className="card flex gap-3 p-4">
+              <h2 className="mb-3 flex items-center gap-3 text-base font-extrabold uppercase tracking-wider">{c.name} {c.nameNe && <span className="text-sm font-medium normal-case tracking-normal text-[var(--dim)]">{c.nameNe}</span>}<span className="h-px flex-1 bg-[var(--border)]" /></h2>
+              <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {items.map((item) => {
+                  const inCart = cart.filter((l) => l.item.id === item.id).reduce((sum, l) => sum + l.qty, 0);
+                  return (
+                  <article key={item.id} className="card overflow-hidden p-0">
                     {item.imageUrl
-                      ? <img src={item.imageUrl} alt={item.name} className="h-20 w-20 shrink-0 rounded-xl object-cover" />
-                      : <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl bg-[var(--mint)] text-2xl font-extrabold text-[var(--accent-dark)]">{item.name.slice(0, 1)}</div>}
-                    <div className="min-w-0 flex-1">
-                      <h3 className="font-bold">{item.name} {item.nameNe && <span className="text-sm font-medium text-[var(--dim)]">{item.nameNe}</span>}</h3>
-                      <p className="mt-0.5 line-clamp-2 text-sm text-[var(--dim)]">{item.description}</p>
+                      ? <img src={item.imageUrl} alt={item.name} className="h-28 w-full object-cover" loading="lazy" />
+                      : <div className="flex h-28 w-full items-center justify-center bg-[var(--mint)] text-4xl font-extrabold text-[var(--accent-dark)]">{item.name.slice(0, 1)}</div>}
+                    <div className="p-3">
+                      <h3 className="text-sm font-bold leading-snug">{item.name}</h3>
+                      {item.nameNe && <p className="text-[11px] text-[var(--dim)]">{item.nameNe}</p>}
+                      <p className="mt-1 text-[11px] text-[var(--dim)]">⭐ {item.discountPct > 0 ? "Offer" : "Popular"}{item.description ? ` · ${item.description.slice(0, 28)}${item.description.length > 28 ? "…" : ""}` : ""}</p>
                       <div className="mt-2 flex items-center justify-between">
-                        <span className="tnum font-extrabold text-[var(--accent-dark)]">
-                          {item.discountPct > 0 && <span className="mr-1 text-sm font-medium text-[var(--dim)] line-through">{npr(item.pricePaisa)}</span>}
-                          {npr(Math.round(item.pricePaisa * (1 - item.discountPct / 100)))}
+                        <span className="tnum text-sm font-extrabold">
+                          {item.discountPct > 0 && <span className="mr-1 text-xs font-medium text-[var(--dim)] line-through">{npr(item.pricePaisa)}</span>}
+                          Rs. <span className="text-[var(--accent)]">{Math.round(item.pricePaisa * (1 - item.discountPct / 100) / 100)}</span>
                         </span>
-                        <button type="button" disabled={!!item.soldOut} onClick={() => setCustomizing(item)} className="btn btn-primary px-4 py-1.5 text-sm">
-                          {item.soldOut ? "Sold out" : "Add"}
+                        <button type="button" disabled={!!item.soldOut} aria-label={item.soldOut ? `${item.name} sold out` : `Add ${item.name}`}
+                          onClick={() => setCustomizing(item)}
+                          className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent)] text-white shadow-md transition hover:scale-105 active:scale-95 disabled:bg-[var(--border)] disabled:text-[var(--dim)] disabled:shadow-none">
+                          {item.soldOut ? <span className="text-[9px] font-extrabold">OUT</span> : <Plus size={20} strokeWidth={3} />}
+                          {inCart > 0 && <span className="tnum absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-[var(--accent-dark)] px-0.5 text-[10px] font-extrabold text-white">{inCart}</span>}
                         </button>
                       </div>
                     </div>
                   </article>
-                ))}
+                  );
+                })}
               </div>
             </section>
           );
@@ -244,14 +264,30 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
         )}
       </main>
 
-      {cart.length > 0 && (
-        <div className="fixed inset-x-0 bottom-0 z-30 px-4 pb-safe">
-          <button type="button" onClick={() => setShowCart(true)} className="btn btn-primary mx-auto mb-3 flex w-full max-w-2xl justify-between px-5 py-3.5 text-base shadow-xl">
-            <span className="flex items-center gap-2"><ShoppingBag size={19} /> {cart.reduce((t, l) => t + l.qty, 0)} items</span>
-            <span className="tnum">View cart · {npr(subtotal)}</span>
+      <div className="fixed inset-x-0 bottom-0 z-30 pb-safe">
+        <div className="mx-auto flex max-w-2xl items-center justify-between rounded-t-[28px] bg-white px-6 py-3 shadow-[0_-8px_30px_rgba(0,0,0,0.10)]">
+          <button type="button" aria-label="Call waiter" disabled={!scannedTable || orderingClosed}
+            className="flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent)] text-white shadow-lg transition hover:scale-105 active:scale-95 disabled:opacity-40"
+            onClick={async () => {
+              if (!scannedTable) return;
+              try { navigator.vibrate?.([60]); } catch { /* ignore */ }
+              try { await api.waiterCall({ slug, tableId: scannedTable.id }); setError("Waiter called — someone will come to your table."); }
+              catch { setError("Could not call a waiter. Please wave to staff."); }
+            }}>
+            <Bell size={24} />
+          </button>
+          <div className="text-center">
+            {cart.length > 0
+              ? <button type="button" onClick={() => setShowCart(true)} className="tnum text-sm font-extrabold text-[var(--accent-dark)]">{cart.reduce((t, l) => t + l.qty, 0)} items · {npr(subtotal)}<span className="block text-[11px] font-bold text-[var(--dim)]">Tap cart to order →</span></button>
+              : <p className="text-[11px] font-bold text-[var(--dim)]">Powered by <strong className="text-[var(--text)]">KhajaOS</strong><span className="block">8848 Designs</span></p>}
+          </div>
+          <button type="button" aria-label="View cart" onClick={() => cart.length && setShowCart(true)}
+            className="relative flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent-dark)] text-white shadow-lg transition hover:scale-105 active:scale-95">
+            <ShoppingCart size={24} />
+            {cart.length > 0 && <span className="tnum absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-[var(--danger)] px-1 text-xs font-extrabold text-white">{cart.reduce((t, l) => t + l.qty, 0)}</span>}
           </button>
         </div>
-      )}
+      </div>
 
       {customizing && <Customize item={customizing} onClose={() => setCustomizing(null)} onAdd={addLine} />}
       {showCart && (
