@@ -194,8 +194,23 @@ export function OrderDetail({ ws, order, run, onClose, unlockPassword = "", toke
             <section className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm">
               <p className="font-bold text-[var(--danger)]">Delete {ordLabel(order.orderNo)}?</p>
               <p className="mt-1 text-[var(--dim)]">This voids the order, restores recipe stock and is audit logged. It cannot be undone.</p>
+              {paid && !unlockPassword && (
+                <div className="mt-3 space-y-2">
+                  <p className="font-bold text-amber-800">🔒 This order is paid. Enter your password to delete it.</p>
+                  <input aria-label="Unlock password to delete" type="password" className="inp" placeholder="Account password" value={unlockPw} onChange={(e) => setUnlockPw(e.target.value)} />
+                  {unlockError && <p role="alert" className="font-medium text-[var(--danger)]">{unlockError}</p>}
+                </div>
+              )}
               <div className="mt-3 flex gap-2">
-                <button type="button" className="btn btn-danger" onClick={async () => { await run("order.cancel", { id: order.id, unlockPassword, reason: cancelReason || "Deleted by staff" }, "Order deleted and stock restored."); onClose(); }}>Yes, delete</button>
+                <button type="button" className="btn btn-danger" onClick={async () => {
+                  let pw = unlockPassword;
+                  if (paid && !pw) {
+                    try { await api.verifyPassword({ token, password: unlockPw }); pw = unlockPw; onUnlock?.(unlockPw); setUnlockError(""); }
+                    catch (e) { setUnlockError(e instanceof Error ? e.message : "Incorrect password."); return; }
+                  }
+                  await run("order.cancel", { id: order.id, unlockPassword: pw, reason: cancelReason || "Deleted by staff" }, "Order deleted and stock restored.");
+                  onClose();
+                }}>{paid && !unlockPassword ? "🔒 Unlock & Delete" : "Yes, delete"}</button>
                 <button type="button" className="btn btn-ghost" onClick={() => setConfirmDelete(false)}>Keep order</button>
               </div>
             </section>
@@ -206,7 +221,7 @@ export function OrderDetail({ ws, order, run, onClose, unlockPassword = "", toke
             <button type="button" className="btn btn-ghost py-3" onClick={printBill}><Printer size={16} /> Bill</button>
             <button type="button" className="btn btn-ghost py-3" onClick={printKot}><Receipt size={16} /> KOT / BOT</button>
             <button type="button" className="btn btn-ghost py-3" onClick={() => setEditing((v) => !v)}><Pencil size={16} /> {paid && !unlockPassword ? "Edit 🔒" : "Edit"}</button>
-            <button type="button" className="btn py-3 font-bold text-white" style={{ background: "var(--danger)" }} disabled={order.status === "cancelled" || (paid && !unlockPassword)} title={paid && !unlockPassword ? "Paid order locked — unlock from the Paid pill" : "Delete order"} onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> {paid && !unlockPassword ? "Paid · Locked" : "Delete"}</button>
+            <button type="button" className="btn py-3 font-bold text-white" style={{ background: "var(--danger)" }} disabled={order.status === "cancelled"} title={paid && !unlockPassword ? "Paid order — password required to delete" : "Delete order"} onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> {paid && !unlockPassword ? "Delete 🔒" : "Delete"}</button>
           </div>
           <button type="button" className="btn btn-ghost w-full py-3" onClick={onClose}>Close</button>
         </div>
