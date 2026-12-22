@@ -337,7 +337,7 @@ export function App() {
               {effectiveView === "inventory" && <Inventory ws={ws} mutate={mutate} notify={notify} />}
               {effectiveView === "staff" && <Staff ws={ws} mutate={mutate} notify={notify} />}
               {effectiveView === "reports" && <Reports ws={ws} branchId={branchId} />}
-              {effectiveView === "settings" && <SettingsView ws={ws} mutate={mutate} notify={notify} token={token} onLogout={() => logout.mutate()} />}
+              {effectiveView === "settings" && <SettingsView key={ws.restaurant?.id} ws={ws} mutate={mutate} notify={notify} token={token} onLogout={() => logout.mutate()} />}
               {effectiveView === "admin" && <Admin token={token} mutate={mutate} notify={notify} />}
             </Suspense>
           )}
