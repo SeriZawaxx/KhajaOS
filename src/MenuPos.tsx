@@ -64,7 +64,7 @@ export function MenuManager({ ws, mutate, notify, token }: { ws: Workspace; muta
         <span className="self-center text-sm text-[var(--dim)]">Public menu code: <strong className="text-[var(--accent-dark)]">{ws.restaurant?.slug}</strong></span>
       </div>
       {!ws.categories.length && <Empty title="No categories yet" hint="Create categories like Mains, Momo & Snacks and Drinks, then add items with Nepali and English names." />}
-      {ws.categories.map((cat) => (
+      {ws.categories.filter((cat) => !search.trim() || ws.items.some((i) => i.categoryId === cat.id && `${i.name} ${i.nameNe}`.toLowerCase().includes(search.trim().toLowerCase()))).map((cat) => (
         <section key={cat.id} className="card p-5">
           <div className="flex items-center justify-between">
             <h3 className="font-extrabold">{cat.name} {cat.nameNe && <span className="text-sm font-medium text-[var(--dim)]">{cat.nameNe}</span>}</h3>
