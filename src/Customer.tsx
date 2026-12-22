@@ -44,6 +44,19 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
     enabled: !!placed, refetchInterval: 5000,
   });
 
+  useEffect(() => {
+    const prevBg = document.body.style.background;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    const prevTheme = meta?.getAttribute("content") ?? "";
+    document.body.style.background = "#20B486";
+    document.documentElement.style.background = "#20B486";
+    meta?.setAttribute("content", "#20B486");
+    return () => {
+      document.body.style.background = prevBg;
+      document.documentElement.style.background = "";
+      if (meta && prevTheme) meta.setAttribute("content", prevTheme);
+    };
+  }, []);
   const data = menu.data;
   const visible = useMemo(() => (data?.items ?? []).filter((i) =>
     (cat === "all" || i.categoryId === cat) &&
@@ -105,8 +118,8 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
   const tracked = track.data as { order: { orderNo: number; status: string; total: number; paidPaisa: number }; items: { name: string; qty: number; status: string; variant: string }[] } | undefined;
 
   return (
-    <div className="mx-auto min-h-screen max-w-2xl pb-28">
-      <header className="rounded-b-[32px] bg-gradient-to-br from-[var(--accent)] to-[var(--accent-dark)] px-4 pb-10 pt-safe text-white shadow-lg">
+    <div className="mx-auto min-h-screen max-w-2xl bg-[var(--bg)] pb-28">
+      <header className="-mt-px rounded-b-[32px] bg-gradient-to-br from-[var(--accent)] to-[var(--accent-dark)] px-4 pb-10 pt-safe text-white shadow-lg">
         {!fromQr && <button type="button" onClick={onBack} className="mt-3 flex items-center gap-1 text-sm font-medium text-emerald-100"><ArrowLeft size={16} /> KhajaOS</button>}
         {placed && tracked && (
           <section className="mt-3 rounded-3xl bg-white p-4 text-[var(--text)] shadow-xl" aria-label="Order tracking">
