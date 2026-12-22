@@ -6,7 +6,7 @@ import {
 import { api } from "./api";
 
 const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) });
-import { npr, type Plan } from "./ui";
+import { Logo, npr, type Plan } from "./ui";
 
 interface Props {
   plans: Plan[];
@@ -58,10 +58,7 @@ export function Landing({ plans, demoRestaurants, demoStats, onStart, onLogin, o
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-white/90 backdrop-blur pt-safe">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-2">
-            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)] text-white"><ChefHat size={20} /></span>
-            <span className="text-lg font-extrabold tracking-tight">Khaja<span className="text-[var(--accent)]">OS</span></span>
-          </div>
+          <Logo size={38} />
           <nav className="hidden items-center gap-6 text-sm font-medium text-[var(--dim)] md:flex">
             <button type="button" onClick={() => scrollTo("features")} className="hover:text-[var(--accent-dark)]">Features</button>
             <button type="button" onClick={() => scrollTo("how")} className="hover:text-[var(--accent-dark)]">How it works</button>

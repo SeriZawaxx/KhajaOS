@@ -25,7 +25,7 @@ const SettingsView = lazy(() => import("./Manage").then((m) => ({ default: m.Set
 const Staff = lazy(() => import("./Manage").then((m) => ({ default: m.Staff })));
 const Finance = lazy(() => import("./Finance").then((m) => ({ default: m.Finance })));
 const Notifications = lazy(() => import("./Finance").then((m) => ({ default: m.Notifications })));
-import { Field, Modal, Notice, ROLE_LABELS, npr, orderTableLabel, titleCase, useNotice, type Order, type Plan, type Workspace } from "./ui";
+import { Field, Logo, Modal, Notice, ROLE_LABELS, npr, orderTableLabel, titleCase, useNotice, type Order, type Plan, type Workspace } from "./ui";
 
 interface Bootstrap {
   plans: Plan[];
@@ -296,10 +296,7 @@ export function App() {
   return (
     <div className="min-h-screen lg:flex">
       <aside className="no-print sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-[var(--border)] bg-white px-3 py-4 lg:flex">
-        <div className="flex items-center gap-2 px-2">
-          <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)] text-white"><ChefHat size={20} /></span>
-          <span className="text-lg font-extrabold">Khaja<span className="text-[var(--accent)]">OS</span></span>
-        </div>
+        <div className="px-2"><Logo size={38} /></div>
         <nav className="mt-6 flex-1 space-y-1 overflow-y-auto" aria-label="Main">
           {nav.map((item) => (
             <button key={item.view} type="button" onClick={() => setView(item.view)} className={`navbtn ${effectiveView === item.view ? "active" : ""}`}>
@@ -322,10 +319,7 @@ export function App() {
       <div className="min-w-0 flex-1">
         <header className="no-print sticky top-0 z-30 border-b border-[var(--border)] bg-white/95 backdrop-blur pt-safe">
           <div className="flex flex-wrap items-center gap-2 px-4 py-3">
-            <span className="flex items-center gap-2 lg:hidden">
-              <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--accent)] text-white"><ChefHat size={17} /></span>
-              <span className="font-extrabold">Khaja<span className="text-[var(--accent)]">OS</span></span>
-            </span>
+            <span className="lg:hidden"><Logo size={32} textClass="text-base" /></span>
             <h1 className="hidden text-lg font-extrabold lg:block">{title}</h1>
             <div className="ml-auto flex items-center gap-2">
               <button type="button" aria-label={soundOn ? "Mute new-order sound alert" : "Unmute new-order sound alert"} aria-pressed={soundOn}
