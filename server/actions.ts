@@ -160,7 +160,9 @@ async function createOrder(ctx: Ctx, restaurant: typeof schema.restaurants.$infe
 async function releaseTableIfFree(db: Db, tableId: string) {
   if (!tableId) return;
   const active = await db.select().from(schema.orders).where(and(eq(schema.orders.tableId, tableId)));
-  const open = active.filter((o) => !["completed", "cancelled"].includes(o.status));
+  // A table is free once every order on it is cancelled or fully paid,
+  // even if a paid order's kitchen status has not reached "completed".
+  const open = active.filter((o) => o.status !== "cancelled" && o.paidPaisa < o.total);
   if (!open.length) await db.update(schema.tables).set({ status: "available" }).where(eq(schema.tables.id, tableId));
 }
 
@@ -575,7 +577,10 @@ export const Actions = {
           const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, s(p, "id")));
           if (!order || order.restaurantId !== rid) throw new Error("Order not found.");
           await db.update(schema.orders).set({ status, updatedAt: Date.now(), priority: p.priority === undefined ? order.priority : (n(p, "priority") ? 1 : 0) }).where(eq(schema.orders.id, order.id));
-          if (status === "served" && order.tableId) await db.update(schema.tables).set({ status: "bill_pending" }).where(eq(schema.tables.id, order.tableId));
+          if (status === "served" && order.tableId) {
+            if (order.paidPaisa >= order.total) await releaseTableIfFree(db, order.tableId);
+            else await db.update(schema.tables).set({ status: "bill_pending" }).where(eq(schema.tables.id, order.tableId));
+          }
           if (status === "completed") await releaseTableIfFree(db, order.tableId);
           await audit(db, rid, user.name, "order.status", `#${order.orderNo} -> ${status}`);
           break;
