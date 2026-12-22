@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3, Bell, BellOff, ChefHat, ClipboardList, LayoutDashboard, LogOut, MenuSquare, MonitorSmartphone,
@@ -8,11 +8,21 @@ import { api } from "./api";
 
 const FIELDS: any = new Proxy({}, { get: () => new Proxy({}, { get: () => ({}) }) });
 import { Landing } from "./Landing";
-import { Customer } from "./Customer";
-import { Dashboard } from "./Dashboard";
-import { MenuManager, Pos, QrCodes } from "./MenuPos";
-import { Kds, Orders, Tables } from "./Ops";
-import { Admin, Inventory, Reports, Settings as SettingsView, Staff } from "./Manage";
+// Route-level code splitting: guests scanning a QR and landing visitors
+// should not download the dashboard charts and every staff module.
+const Customer = lazy(() => import("./Customer").then((m) => ({ default: m.Customer })));
+const Dashboard = lazy(() => import("./Dashboard").then((m) => ({ default: m.Dashboard })));
+const MenuManager = lazy(() => import("./MenuPos").then((m) => ({ default: m.MenuManager })));
+const Pos = lazy(() => import("./MenuPos").then((m) => ({ default: m.Pos })));
+const QrCodes = lazy(() => import("./MenuPos").then((m) => ({ default: m.QrCodes })));
+const Kds = lazy(() => import("./Ops").then((m) => ({ default: m.Kds })));
+const Orders = lazy(() => import("./Ops").then((m) => ({ default: m.Orders })));
+const Tables = lazy(() => import("./Ops").then((m) => ({ default: m.Tables })));
+const Admin = lazy(() => import("./Manage").then((m) => ({ default: m.Admin })));
+const Inventory = lazy(() => import("./Manage").then((m) => ({ default: m.Inventory })));
+const Reports = lazy(() => import("./Manage").then((m) => ({ default: m.Reports })));
+const SettingsView = lazy(() => import("./Manage").then((m) => ({ default: m.Settings })));
+const Staff = lazy(() => import("./Manage").then((m) => ({ default: m.Staff })));
 import { Field, Modal, Notice, ROLE_LABELS, npr, orderTableLabel, titleCase, useNotice, type Order, type Plan, type Workspace } from "./ui";
 
 interface Bootstrap {
@@ -164,7 +174,7 @@ export function App() {
     },
   });
 
-  if (customer.slug) return <><Customer slug={customer.slug} tableId={customer.tableId} branchId={customer.branchId} orderType={customer.orderType} onBack={() => setCustomer({ slug: "", tableId: "", branchId: "", orderType: "" })} /><Notice text={notice} /></>;
+  if (customer.slug) return <><Suspense fallback={<div className="flex min-h-screen items-center justify-center text-[var(--dim)]">Loading menu…</div>}><Customer slug={customer.slug} tableId={customer.tableId} branchId={customer.branchId} orderType={customer.orderType} onBack={() => setCustomer({ slug: "", tableId: "", branchId: "", orderType: "" })} /></Suspense><Notice text={notice} /></>;
 
   if (!token) {
     return (
@@ -268,7 +278,7 @@ export function App() {
               <p className="mt-1 text-sm text-[var(--dim)]">Your account is not linked to a restaurant. Ask your owner to add you as staff, or register a new restaurant.</p>
             </div>
           ) : (
-            <>
+            <Suspense fallback={<div className="py-16 text-center text-[var(--dim)]">Loading…</div>}>
               {effectiveView === "dashboard" && <Dashboard ws={ws} branchId={branchId} setBranchId={setBranchId} go={setView} />}
               {effectiveView === "pos" && <Pos ws={ws} mutate={mutate} notify={notify} branchId={branchId} initialTableId={posTableId} />}
               {effectiveView === "orders" && <Orders ws={ws} mutate={mutate} notify={notify} branchId={branchId} />}
@@ -283,7 +293,7 @@ export function App() {
               {effectiveView === "reports" && <Reports ws={ws} branchId={branchId} />}
               {effectiveView === "settings" && <SettingsView ws={ws} mutate={mutate} notify={notify} />}
               {effectiveView === "admin" && <Admin token={token} mutate={mutate} notify={notify} />}
-            </>
+            </Suspense>
           )}
         </main>
       </div>

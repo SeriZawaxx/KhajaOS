@@ -6,7 +6,7 @@
 // only guest surface and can only create/track its own order.
 import { z } from "zod";
 import { defineAction, type ActionsModule, type Ctx } from "./runtime";
-import { and, asc, desc, eq, gte } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray } from "drizzle-orm";
 import * as schema from "./schema";
 
 type Db = ReturnType<Ctx["db"]>;
@@ -33,10 +33,10 @@ async function makeUser(db: Db, name: string, email: string, password: string, p
 async function authUser(ctx: Ctx, token: string) {
   if (!token) return null;
   const db = ctx.db<typeof schema>();
-  const [sess] = await db.select().from(schema.sessions).where(eq(schema.sessions.id, token));
-  if (!sess) return null;
-  const [user] = await db.select().from(schema.users).where(eq(schema.users.id, sess.userId));
-  return user ?? null;
+  const [row] = await db.select({ user: schema.users }).from(schema.sessions)
+    .innerJoin(schema.users, eq(schema.users.id, schema.sessions.userId))
+    .where(eq(schema.sessions.id, token));
+  return row?.user ?? null;
 }
 const ROLE_MODULES: Record<string, string[]> = {
   owner: ["dashboard", "menu", "pos", "tables", "kds", "orders", "inventory", "staff", "reports", "settings", "qr"],
@@ -165,15 +165,19 @@ export const Actions = {
     response: z.any(),
     async handler(ctx) {
       const db = ctx.db<typeof schema>();
-      const planRows = await db.select().from(schema.plans).orderBy(asc(schema.plans.sort));
-      const rests = await db.select().from(schema.restaurants).where(eq(schema.restaurants.isDemo, 1));
+      const [planRows, rests] = await Promise.all([
+        db.select().from(schema.plans).orderBy(asc(schema.plans.sort)),
+        db.select().from(schema.restaurants).where(eq(schema.restaurants.isDemo, 1)),
+      ]);
       let demoStats = null;
       const demo = rests[0];
       if (demo) {
         const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
-        const todays = await db.select().from(schema.orders)
-          .where(and(eq(schema.orders.restaurantId, demo.id), gte(schema.orders.createdAt, dayStart.getTime())));
-        const demoTables = await db.select().from(schema.tables).where(eq(schema.tables.restaurantId, demo.id));
+        const [todays, demoTables] = await Promise.all([
+          db.select().from(schema.orders)
+            .where(and(eq(schema.orders.restaurantId, demo.id), gte(schema.orders.createdAt, dayStart.getTime()))),
+          db.select().from(schema.tables).where(eq(schema.tables.restaurantId, demo.id)),
+        ]);
         demoStats = {
           revenueToday: todays.filter((o) => o.status === "completed").reduce((t, o) => t + o.total, 0),
           ordersToday: todays.length,
@@ -269,13 +273,15 @@ export const Actions = {
       const user = await authUser(ctx, args.token);
       if (!user) throw new Error("Please log in again.");
       const db = ctx.db<typeof schema>();
-      const myMembers = await db.select().from(schema.members).where(eq(schema.members.userId, user.id));
-      const allRests = await db.select().from(schema.restaurants);
+      const [myMembers, allRests, planRows] = await Promise.all([
+        db.select().from(schema.members).where(eq(schema.members.userId, user.id)),
+        db.select().from(schema.restaurants),
+        db.select().from(schema.plans).orderBy(asc(schema.plans.sort)),
+      ]);
       const myRests = user.platformRole
         ? allRests
         : allRests.filter((r) => myMembers.some((m) => m.restaurantId === r.id));
       const restaurant = myRests.find((r) => r.id === args.restaurantId) ?? myRests[0] ?? null;
-      const planRows = await db.select().from(schema.plans).orderBy(asc(schema.plans.sort));
       const base = {
         user: { id: user.id, name: user.name, email: user.email, platformRole: user.platformRole },
         restaurants: myRests.map((r) => ({ id: r.id, name: r.name, slug: r.slug, status: r.status, isDemo: r.isDemo })),
@@ -304,17 +310,22 @@ export const Actions = {
         db.select().from(schema.feedback).where(eq(schema.feedback.restaurantId, rid)).orderBy(desc(schema.feedback.createdAt)).limit(100),
         db.select().from(schema.subscriptions).where(eq(schema.subscriptions.restaurantId, rid)).orderBy(desc(schema.subscriptions.startsAt)),
       ]);
-      const orderIds = new Set(orderRows.map((o) => o.id));
-      const allOrderItems = await db.select().from(schema.orderItems);
-      const payRows = member.role === "kitchen" ? [] :
-        await db.select().from(schema.payments).where(eq(schema.payments.restaurantId, rid)).orderBy(desc(schema.payments.createdAt)).limit(1500);
+      const orderIds = orderRows.map((o) => o.id);
+      const [allOrderItems, payRows] = await Promise.all([
+        orderIds.length
+          ? db.select().from(schema.orderItems).where(inArray(schema.orderItems.orderId, orderIds))
+          : Promise.resolve([] as (typeof schema.orderItems.$inferSelect)[]),
+        member.role === "kitchen"
+          ? Promise.resolve([] as (typeof schema.payments.$inferSelect)[])
+          : db.select().from(schema.payments).where(eq(schema.payments.restaurantId, rid)).orderBy(desc(schema.payments.createdAt)).limit(1500),
+      ]);
       return {
         ...base,
         restaurant, member: { ...member, modules: modulesFor(member as typeof schema.members.$inferSelect) },
         branches: branchRows, categories: catRows,
         items: itemRows.map((i) => ({ ...i, variants: parseJson(i.variants), addons: parseJson(i.addons) })),
         areas: areaRows, tables: tableRows, orders: orderRows,
-        orderItems: allOrderItems.filter((i) => orderIds.has(i.orderId)).map((i) => ({ ...i, addons: parseJson(i.addons) })),
+        orderItems: allOrderItems.map((i) => ({ ...i, addons: parseJson(i.addons) })),
         payments: payRows,
         members: memberRows.map((m) => ({ ...m, permissions: parseJson(m.permissions) })),
         ingredients: ingRows, suppliers: supRows, recipes: recipeRows, purchases: purchaseRows,
