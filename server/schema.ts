@@ -35,7 +35,7 @@ export const restaurants = pgTable("restaurants", {
   logoUrl: text("logo_url").notNull().default(""), website: text("website").notNull().default(""),
   address: text("address").notNull().default(""), paymentQrUrl: text("payment_qr_url").notNull().default(""),
   paymentMode: text("payment_mode").notNull().default("static"), // static | dynamic
-  taxInclusive: integer("tax_inclusive").notNull().default(0),
+  taxInclusive: integer("tax_inclusive").notNull().default(0), orderingOpen: integer("ordering_open").notNull().default(1),
   planId: text("plan_id").notNull().default(""), subscriptionStatus: text("subscription_status").notNull().default("trial"),
   trialEndsAt: bigint("trial_ends_at", { mode: "number" }).notNull().default(0), isDemo: integer("is_demo").notNull().default(0),
   createdAt: ts("created_at"),

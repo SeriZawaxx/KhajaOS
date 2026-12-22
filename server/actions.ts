@@ -299,6 +299,7 @@ export const Actions = {
       const db = ctx.db<typeof schema>();
       const [restaurant] = await db.select().from(schema.restaurants).where(eq(schema.restaurants.slug, args.slug.toLowerCase()));
       if (!restaurant) throw new Error("Restaurant not found.");
+      if (!restaurant.orderingOpen) throw new Error("Waiter calls are closed right now.");
       await audit(db, restaurant.id, "Guest (QR)", "waiter.call", args.tableId || "table");
       return { ok: true };
     },
@@ -459,6 +460,7 @@ export const Actions = {
             address: s(p, "address", restaurant.address), paymentQrUrl: s(p, "paymentQrUrl", restaurant.paymentQrUrl),
             paymentMode: s(p, "paymentMode", restaurant.paymentMode) === "dynamic" ? "dynamic" : "static",
             taxInclusive: p.taxInclusive === undefined ? restaurant.taxInclusive : (n(p, "taxInclusive") ? 1 : 0),
+            orderingOpen: p.orderingOpen === undefined ? restaurant.orderingOpen : (n(p, "orderingOpen") ? 1 : 0),
           }).where(eq(schema.restaurants.id, rid));
           await audit(db, rid, user.name, "restaurant.updated", "");
           break;
@@ -797,7 +799,7 @@ export const Actions = {
         db.select().from(schema.tables).where(eq(schema.tables.restaurantId, restaurant.id)),
       ]);
       return {
-        restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug, city: restaurant.city, phone: restaurant.phone, serviceRate: restaurant.serviceRate, vatRate: restaurant.vatRate, logoUrl: restaurant.logoUrl, paymentQrUrl: restaurant.paymentMode === "static" ? restaurant.paymentQrUrl : "" },
+        restaurant: { id: restaurant.id, name: restaurant.name, slug: restaurant.slug, city: restaurant.city, phone: restaurant.phone, serviceRate: restaurant.serviceRate, vatRate: restaurant.vatRate, logoUrl: restaurant.logoUrl, orderingOpen: restaurant.orderingOpen, paymentQrUrl: restaurant.paymentMode === "static" ? restaurant.paymentQrUrl : "" },
         categories: cats.filter((c) => c.active),
         items: items.filter((i) => i.available).map((i) => ({ ...i, variants: parseJson(i.variants), addons: parseJson(i.addons) })),
         branches: branchRows, tables: tableRows.map((t) => ({ id: t.id, name: t.name, branchId: t.branchId, status: t.status, receiveOrders: t.receiveOrders })),
@@ -816,6 +818,7 @@ export const Actions = {
       const db = ctx.db<typeof schema>();
       const [restaurant] = await db.select().from(schema.restaurants).where(eq(schema.restaurants.slug, args.slug.toLowerCase()));
       if (!restaurant || restaurant.status === "suspended") throw new Error("This restaurant is not accepting orders right now.");
+      if (!restaurant.orderingOpen) throw new Error("Online ordering is closed right now — please ask a staff member.");
       const order = await createOrder(ctx, restaurant, args.payload as Row, "qr", "Guest (QR)");
       return { orderId: order.id, orderNo: order.orderNo, total: order.total, status: order.status };
     },
@@ -904,6 +907,7 @@ export const Actions = {
       await db.execute(sql`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS payment_qr_url text NOT NULL DEFAULT ''`);
       await db.execute(sql`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS payment_mode text NOT NULL DEFAULT 'static'`);
       await db.execute(sql`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS tax_inclusive integer NOT NULL DEFAULT 0`);
+      await db.execute(sql`ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS ordering_open integer NOT NULL DEFAULT 1`);
       const existing = await db.select().from(schema.plans);
       if (existing.length) {
         // Rotate any previously-seeded demo passwords to generated ones and

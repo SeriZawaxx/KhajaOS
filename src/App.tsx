@@ -185,7 +185,8 @@ export function App() {
     queryClient.setQueriesData<Workspace>({ queryKey: ["workspace"] }, (old) => {
       if (!old) return old;
       if (op === "item.save" && payload.id) return { ...old, items: old.items.map((i) => i.id === payload.id ? { ...i, soldOut: Number(payload.soldOut ?? i.soldOut), available: Number(payload.available ?? i.available) } : i) };
-      if (op === "table.setReceive" && payload.id) return { ...old, tables: old.tables.map((t) => t.id === payload.id ? { ...t, receiveOrders: Number(payload.receiveOrders ?? t.receiveOrders) } : t) };
+      if (op === "restaurant.update" && payload.orderingOpen !== undefined && old.restaurant) return { ...old, restaurant: { ...old.restaurant, orderingOpen: Number(payload.orderingOpen) } };
+    if (op === "table.setReceive" && payload.id) return { ...old, tables: old.tables.map((t) => t.id === payload.id ? { ...t, receiveOrders: Number(payload.receiveOrders ?? t.receiveOrders) } : t) };
       if (op === "order.status" && payload.id) return { ...old, orders: old.orders.map((o) => o.id === payload.id ? { ...o, status: String(payload.status ?? o.status) } : o) };
       if (op === "area.delete" && payload.id) return { ...old, areas: old.areas.filter((a) => a.id !== payload.id), tables: old.tables.map((t) => t.areaId === payload.id ? { ...t, areaId: "" } : t) };
       if (op === "table.delete" && payload.id) return { ...old, tables: old.tables.filter((t) => t.id !== payload.id) };
@@ -325,7 +326,7 @@ export function App() {
             </div>
           ) : (
             <Suspense fallback={<div className="space-y-3 py-6" aria-label="Loading"><div className="skeleton h-10 w-56" /><div className="skeleton h-36 w-full" /><div className="skeleton h-36 w-full" /></div>}>
-              {effectiveView === "dashboard" && <Dashboard ws={ws} branchId={branchId} setBranchId={setBranchId} go={setView} />}
+              {effectiveView === "dashboard" && <Dashboard ws={ws} branchId={branchId} setBranchId={setBranchId} go={setView} mutate={mutate} notify={notify} />}
               {effectiveView === "pos" && <Pos ws={ws} mutate={mutate} notify={notify} branchId={branchId} initialTableId={posTableId} />}
               {effectiveView === "orders" && <Orders ws={ws} mutate={mutate} notify={notify} branchId={branchId} go={setView} />}
               {effectiveView === "kds" && <Kds ws={ws} mutate={mutate} notify={notify} />}

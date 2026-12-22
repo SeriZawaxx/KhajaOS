@@ -8,7 +8,7 @@ import { Field, Modal, MomoIcon, StatusChip, npr, resolveTable, titleCase, type 
 
 interface CartLine { key: string; item: MenuItem; qty: number; variant: string; addons: string[]; note: string; unitPrice: number }
 interface MenuData {
-  restaurant: { id: string; name: string; slug: string; city: string; phone: string; serviceRate: number; vatRate: number; logoUrl?: string; paymentQrUrl?: string };
+  restaurant: { id: string; name: string; slug: string; city: string; phone: string; serviceRate: number; vatRate: number; logoUrl?: string; paymentQrUrl?: string; orderingOpen?: number };
   categories: Category[]; items: MenuItem[];
   branches: { id: string; name: string }[]; tables: { id: string; name: string; branchId: string; status: string; receiveOrders: number }[];
 }
@@ -64,7 +64,8 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
     });
     setCustomizing(null);
   };
-  const orderingPaused = !!scannedTable && !scannedTable.receiveOrders;
+  const orderingClosed = data.restaurant.orderingOpen === 0;
+  const orderingPaused = orderingClosed || (!!scannedTable && !scannedTable.receiveOrders);
   const placeOrder = async () => {
     setError("");
     if (orderingPaused) { setError(`Ordering is paused for Table ${scannedTable?.name} right now. Please ask a staff member for help.`); return; }
@@ -123,7 +124,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
             Table {scannedTable.name} — you are ordering for this table
           </p>
         )}
-        {scannedTable && (
+        {scannedTable && !orderingClosed && (
           <button type="button" className="mx-auto mt-2.5 flex w-fit items-center justify-center gap-2 rounded-full bg-white/15 px-4 py-1.5 text-sm font-bold text-white"
             onClick={async () => { try { await api.waiterCall({ slug, tableId: scannedTable.id }); setError("Waiter called — someone will come to your table."); } catch { setError("Could not call a waiter. Please wave to staff."); } }}>
             🔔 Call waiter
@@ -131,7 +132,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
         )}
         {orderingPaused && (
           <p role="alert" className="mt-3 rounded-xl bg-amber-100 px-4 py-3 text-center text-sm font-bold text-amber-900">
-            Ordering is paused for this table right now — please ask a staff member and they will take your order.
+            {orderingClosed ? "Online ordering is closed right now — you can browse the menu, and our staff will be happy to take your order." : "Ordering is paused for this table right now — please ask a staff member and they will take your order."}
           </p>
         )}
         <div className="relative mx-auto mt-5 max-w-md">
@@ -294,7 +295,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
               <div className="flex justify-between border-t border-[var(--border)] pt-2 text-base font-extrabold"><dt>Total</dt><dd className="tnum">{npr(subtotal + service + vat)}</dd></div>
             </dl>
             {error && <p role="alert" className="text-sm font-medium text-[var(--danger)]">{error}</p>}
-            <button type="button" onClick={placeOrder} disabled={orderingPaused} className="btn btn-primary w-full py-3 text-base disabled:opacity-50">{orderingPaused ? "Ordering paused for this table" : "Confirm order"}</button>
+            <button type="button" onClick={placeOrder} disabled={orderingPaused} className="btn btn-primary w-full py-3 text-base disabled:opacity-50">{orderingClosed ? "Online ordering closed" : orderingPaused ? "Ordering paused for this table" : "Confirm order"}</button>
             <p className="text-center text-xs text-[var(--dim)]">No registration needed. Pay at the counter, to your waiter, or by wallet QR after ordering.</p>
           </div>
         </Modal>

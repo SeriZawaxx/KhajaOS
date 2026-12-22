@@ -1,13 +1,32 @@
 import { useMemo, useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { AlertTriangle, ChefHat, ClipboardList, Receipt, Table2, TrendingUp, Wallet } from "lucide-react";
-import { Empty, StatusChip, dayKey, fmtTime, npr, startOfDay, type Workspace } from "./ui";
+import { AlertTriangle, ChefHat, ClipboardList, Receipt, Store, Table2, TrendingUp, Wallet } from "lucide-react";
+import { Empty, StatusChip, dayKey, fmtTime, npr, startOfDay, type Mutate, type Workspace } from "./ui";
 
 const PIE_COLORS = ["#20B486", "#116149", "#F5A623", "#7C6BD9", "#E45B64", "#75847D"];
 
-export function Dashboard({ ws, branchId, setBranchId, go }: {
+export function Dashboard({ ws, branchId, setBranchId, go, mutate, notify }: {
   ws: Workspace; branchId: string; setBranchId: (v: string) => void; go: (view: string) => void;
+  mutate?: Mutate; notify?: (m: string) => void;
 }) {
+  const orderingOpen = ws.restaurant?.orderingOpen !== 0;
+  const [toggling, setToggling] = useState(false);
+  const toggleOrdering = async () => {
+    if (!mutate || toggling) return;
+    setToggling(true);
+    try {
+      const r = ws.restaurant;
+      await mutate("restaurant.update", {
+        name: r?.name ?? "", city: r?.city ?? "", phone: r?.phone ?? "", email: r?.email ?? "", pan: r?.pan ?? "",
+        vatRate: r?.vatRate ?? 13, serviceRate: r?.serviceRate ?? 10, publicUrl: r?.publicUrl ?? "",
+        logoUrl: r?.logoUrl ?? "", website: r?.website ?? "", address: r?.address ?? "",
+        paymentQrUrl: r?.paymentQrUrl ?? "", paymentMode: r?.paymentMode ?? "static",
+        taxInclusive: r?.taxInclusive ?? 0, orderingOpen: orderingOpen ? 0 : 1,
+      });
+      notify?.(orderingOpen ? "Online ordering closed. Guests can still view the menu." : "Online ordering is open.");
+    } catch { notify?.("Could not change ordering status."); }
+    finally { setToggling(false); }
+  };
   const [range, setRange] = useState(1);
   const orders = useMemo(() => ws.orders.filter((o) => !branchId || o.branchId === branchId), [ws.orders, branchId]);
   const from = startOfDay() - (range - 1) * 86400000;
@@ -70,6 +89,30 @@ export function Dashboard({ ws, branchId, setBranchId, go }: {
 
   return (
     <div className="space-y-5">
+      <div>
+        <h2 className="text-2xl font-extrabold">Dashboard Summary</h2>
+        <p className="mt-0.5 text-sm text-[var(--dim)]">Here is what is happening at {ws.restaurant?.name ?? "your restaurant"} today.</p>
+      </div>
+      <section className="card p-5" aria-label="Restaurant ordering status">
+        <div className="flex items-center gap-4">
+          <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl ${orderingOpen ? "bg-[var(--mint)] text-[var(--accent-dark)]" : "bg-red-50 text-[var(--danger)]"}`}>
+            <Store size={24} />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="font-extrabold">Guest Ordering</p>
+            <p className={`text-sm font-semibold ${orderingOpen ? "text-[var(--accent-dark)]" : "text-[var(--danger)]"}`}>
+              {orderingOpen ? "Open — table QR ordering and waiter calls are live." : "Closed — guests can browse the menu only."}
+            </p>
+          </div>
+          <button type="button" role="switch" aria-checked={orderingOpen} aria-label="Guest ordering open" disabled={toggling} onClick={() => void toggleOrdering()}
+            className={`relative h-9 w-16 shrink-0 rounded-full transition-colors ${orderingOpen ? "bg-[var(--accent)]" : "bg-[var(--border)]"} ${toggling ? "opacity-60" : ""}`}>
+            <span className={`absolute top-1 h-7 w-7 rounded-full bg-white shadow transition-all ${orderingOpen ? "left-8" : "left-1"}`} />
+          </button>
+        </div>
+        <p className="mt-3 text-sm text-[var(--dim)]">
+          Switch to <strong className="text-[var(--text)]">Closed</strong> during breaks or after hours: scanned table QRs still show the menu, but <strong className="text-[var(--text)]">QR orders and waiter calls pause</strong>. Staff POS keeps working as usual.
+        </p>
+      </section>
       <div className="flex flex-wrap items-center gap-2">
         <select aria-label="Branch" className="inp w-auto" value={branchId} onChange={(e) => setBranchId(e.target.value)}>
           <option value="">All branches</option>
