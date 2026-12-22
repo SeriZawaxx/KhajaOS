@@ -608,6 +608,7 @@ export const Actions = {
           const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, s(p, "id")));
           if (!order || order.restaurantId !== rid) throw new Error("Order not found.");
           if (order.status === "cancelled") break;
+          if (order.paidPaisa >= order.total && order.total > 0) throw new Error("Paid orders cannot be deleted or cancelled — the transaction is locked.");
           const items = await db.select().from(schema.orderItems).where(eq(schema.orderItems.orderId, order.id));
           await deductRecipes(db, rid, items.map((i) => ({ menuItemId: i.menuItemId, qty: i.qty })), -1, `Cancelled #${order.orderNo}`);
           await db.update(schema.orders).set({ status: "cancelled", cancelReason: s(p, "reason", "Cancelled by staff"), updatedAt: Date.now() }).where(eq(schema.orders.id, order.id));
@@ -675,6 +676,7 @@ export const Actions = {
           const [order] = await db.select().from(schema.orders).where(eq(schema.orders.id, s(p, "id")));
           if (!order || order.restaurantId !== rid) throw new Error("Order not found.");
           if (order.status === "cancelled") throw new Error("Order is cancelled.");
+          if (order.paidPaisa > 0) throw new Error("Payment already recorded — discount cannot be changed.");
           const discount = Math.max(0, Math.min(order.subtotal, Math.round(n(p, "discountPaisa"))));
           let serviceCharge = order.type === "dine_in" ? Math.round((order.subtotal - discount) * restaurant.serviceRate / 100) : 0;
           let tax = Math.round((order.subtotal - discount + serviceCharge) * restaurant.vatRate / 100);
@@ -722,6 +724,7 @@ export const Actions = {
           if (!order || order.restaurantId !== rid) throw new Error("Order not found.");
           const amount = Math.round(n(p, "amountPaisa"));
           if (amount <= 0) throw new Error("Payment amount must be positive.");
+          if (order.paidPaisa >= order.total) throw new Error("This order is already paid — the transaction cannot be changed.");
           await db.insert(schema.payments).values({
             restaurantId: rid, orderId: order.id, method: s(p, "method", "Cash"), amountPaisa: amount,
             reference: s(p, "reference"), receivedBy: user.name,

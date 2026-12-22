@@ -187,7 +187,7 @@ export function OrderDetail({ ws, order, run, onClose }: { ws: Workspace; order:
             <button type="button" className="btn btn-ghost py-3" onClick={printBill}><Printer size={16} /> Bill</button>
             <button type="button" className="btn btn-ghost py-3" onClick={printKot}><Receipt size={16} /> KOT / BOT</button>
             <button type="button" className="btn btn-ghost py-3" onClick={() => setEditing((v) => !v)}><Pencil size={16} /> Edit</button>
-            <button type="button" className="btn py-3 font-bold text-white" style={{ background: "var(--danger)" }} disabled={order.status === "cancelled"} onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Delete</button>
+            <button type="button" className="btn py-3 font-bold text-white" style={{ background: "var(--danger)" }} disabled={order.status === "cancelled" || paid} title={paid ? "Paid orders are locked" : "Delete order"} onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> {paid ? "Paid · Locked" : "Delete"}</button>
           </div>
           <button type="button" className="btn btn-ghost w-full py-3" onClick={onClose}>Close</button>
         </div>
