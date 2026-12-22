@@ -234,10 +234,16 @@ export function Landing({ plans, demoRestaurants, demoStats, onStart, onLogin, o
       </section>
 
       <footer className="border-t border-[var(--border)] bg-white">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-6 text-sm text-[var(--dim)]">
-          <span className="font-bold text-[var(--text)]">Khaja<span className="text-[var(--accent)]">OS</span></span>
-          <span>Restaurant operating system for Nepal — menus, QR ordering, POS, kitchen, inventory and reports.</span>
-          <button type="button" onClick={onLogin} className="font-semibold text-[var(--accent-dark)]">Owner login</button>
+        <div className="mx-auto max-w-6xl px-4 py-8 text-sm text-[var(--dim)]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Logo size={34} textClass="text-base" />
+            <span>Restaurant operating system for Nepal — menus, QR ordering, POS, kitchen, inventory and reports.</span>
+            <button type="button" onClick={onLogin} className="font-semibold text-[var(--accent-dark)]">Owner login</button>
+          </div>
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border)] pt-4 text-xs">
+            <span>KhajaOS is a product of <strong className="text-[var(--text)]">8848 Designs</strong></span>
+            <span>© {new Date().getFullYear()} 8848 Designs. All rights reserved.</span>
+          </div>
         </div>
       </footer>
     </div>

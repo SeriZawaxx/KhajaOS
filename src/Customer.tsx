@@ -227,6 +227,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
           );
         })}
         {!visible.length && <p className="py-10 text-center text-[var(--dim)]">No dishes match your search.</p>}
+        <p className="pb-2 pt-4 text-center text-[11px] text-[var(--dim)]">Powered by <strong>KhajaOS</strong> · 8848 Designs</p>
         {history.length > 0 && !placed && (
           <section className="card p-4">
             <h2 className="text-center font-bold">Your recent orders here</h2>
