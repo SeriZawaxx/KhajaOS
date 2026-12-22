@@ -145,3 +145,21 @@ details > summary { cursor: pointer; }
 .inp.pl-9 { padding-left: 2.5rem; }
 .inp.pl-10 { padding-left: 2.75rem; }
 .inp.pl-12 { padding-left: 3.25rem; }
+
+@keyframes cart-pulse {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(32,180,134,.55); }
+  40% { transform: scale(1.12); box-shadow: 0 0 0 14px rgba(32,180,134,0); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(32,180,134,0); }
+}
+.cart-pulse { animation: cart-pulse .55s cubic-bezier(.32,.72,0,1); }
+@keyframes badge-pop {
+  0% { transform: scale(.4); }
+  60% { transform: scale(1.25); }
+  100% { transform: scale(1); }
+}
+.badge-pop { animation: badge-pop .3s cubic-bezier(.32,.72,0,1); }
+@keyframes toast-drop {
+  0% { opacity: 0; transform: translate(-50%, -14px); }
+  100% { opacity: 1; transform: translate(-50%, 0); }
+}
+.toast-drop { animation: toast-drop .25s cubic-bezier(.32,.72,0,1); }

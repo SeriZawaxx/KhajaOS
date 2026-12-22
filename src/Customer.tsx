@@ -37,6 +37,8 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
   const [comment, setComment] = useState("");
   const [feedbackSent, setFeedbackSent] = useState(false);
   const [trackerOpen, setTrackerOpen] = useState(true);
+  const [cartPulse, setCartPulse] = useState(0);
+  const [addedToast, setAddedToast] = useState("");
 
   const track = useQuery({
     queryKey: ["track", placed?.orderId],
@@ -78,6 +80,10 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
       return [...prev, line];
     });
     setCustomizing(null);
+    setCartPulse((v) => v + 1);
+    setAddedToast(`${line.item.name} added to cart!`);
+    try { navigator.vibrate?.([35]); } catch { /* ignore */ }
+    window.setTimeout(() => setAddedToast(""), 2200);
   };
   const orderingClosed = data?.restaurant.orderingOpen === 0;
   const orderingPaused = orderingClosed || (!!scannedTable && !scannedTable.receiveOrders);
@@ -121,7 +127,12 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
     <div className="mx-auto min-h-screen max-w-2xl bg-[var(--bg)] pb-28">
       <header className="-mt-px rounded-b-[32px] bg-gradient-to-b from-[var(--accent)] to-[var(--accent-dark)] px-4 pb-10 pt-safe text-white shadow-lg">
         {!fromQr && <button type="button" onClick={onBack} className="mt-3 flex items-center gap-1 text-sm font-medium text-emerald-100"><ArrowLeft size={16} /> KhajaOS</button>}
-        {placed && tracked && (
+        {addedToast && (
+        <div role="status" className="toast-drop fixed left-1/2 top-4 z-50 -translate-x-1/2 rounded-full bg-[var(--accent-dark)] px-5 py-2.5 text-sm font-bold text-white shadow-xl">
+          ✓ {addedToast}
+        </div>
+      )}
+      {placed && tracked && (
           <section className="mt-3 rounded-3xl bg-white p-4 text-[var(--text)] shadow-xl" aria-label="Order tracking">
             <div className="flex items-center gap-2">
               <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-extrabold uppercase tracking-wide text-amber-800">● {tracked.order.status === "new" ? "Pending" : titleCase(tracked.order.status)}</span>
@@ -252,7 +263,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
                           onClick={() => setCustomizing(item)}
                           className="relative flex h-10 w-10 items-center justify-center rounded-full bg-[var(--accent)] text-white shadow-md transition hover:scale-105 active:scale-95 disabled:bg-[var(--border)] disabled:text-[var(--dim)] disabled:shadow-none">
                           {item.soldOut ? <span className="text-[9px] font-extrabold">OUT</span> : <Plus size={20} strokeWidth={3} />}
-                          {inCart > 0 && <span className="tnum absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-[var(--accent-dark)] px-0.5 text-[10px] font-extrabold text-white">{inCart}</span>}
+                          {inCart > 0 && <span key={inCart} className="badge-pop tnum absolute -right-1 -top-1 flex h-[18px] min-w-[18px] items-center justify-center rounded-full border-2 border-white bg-[var(--accent-dark)] px-0.5 text-[10px] font-extrabold text-white">{inCart}</span>}
                         </button>
                       </div>
                     </div>
@@ -294,9 +305,9 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
               : <p className="text-[11px] font-bold text-[var(--dim)]">Powered by <strong className="text-[var(--text)]">KhajaOS</strong><span className="block">8848 Designs</span></p>}
           </div>
           <button type="button" aria-label="View cart" onClick={() => cart.length && setShowCart(true)}
-            className="relative flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent-dark)] text-white shadow-lg transition hover:scale-105 active:scale-95">
+            key={cartPulse} className={`relative flex h-14 w-14 items-center justify-center rounded-full bg-[var(--accent-dark)] text-white shadow-lg transition hover:scale-105 active:scale-95 ${cartPulse ? "cart-pulse" : ""}`}>
             <ShoppingCart size={24} />
-            {cart.length > 0 && <span className="tnum absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-[var(--danger)] px-1 text-xs font-extrabold text-white">{cart.reduce((t, l) => t + l.qty, 0)}</span>}
+            {cart.length > 0 && <span key={`b${cartPulse}`} className="badge-pop tnum absolute -right-1 -top-1 flex h-6 min-w-6 items-center justify-center rounded-full border-2 border-white bg-[var(--danger)] px-1 text-xs font-extrabold text-white">{cart.reduce((t, l) => t + l.qty, 0)}</span>}
           </button>
         </div>
       </div>
