@@ -252,7 +252,12 @@ export function Notifications({ ws }: { ws: Workspace }) {
   const items = [
     ...ws.auditLogs.map((a) => {
       const meta = NOTIF_LABELS[a.action] ?? { label: titleCase(a.action.replace(/[._]/g, " ")), kind: "system", icon: "•" };
-      return { id: a.id, ...meta, detail: a.detail, actor: a.actorName, at: a.createdAt };
+      let detail = a.detail;
+      if (a.action === "waiter.call") {
+        const table = ws.tables.find((x) => x.id === a.detail);
+        detail = table ? `Table ${table.name.replace(/^T(?=\d)/i, "")} needs a waiter` : a.detail.startsWith("Table") ? `${a.detail} needs a waiter` : "A guest needs a waiter";
+      }
+      return { id: a.id, ...meta, label: a.action === "waiter.call" ? "Waiter called" : meta.label, detail, actor: a.actorName, at: a.createdAt };
     }),
     ...lowStock.map((i) => ({
       id: `low-${i.id}`, label: "Low stock alert", kind: "system", icon: "⚠️",

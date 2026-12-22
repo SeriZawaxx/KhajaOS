@@ -320,7 +320,10 @@ export const Actions = {
       const [restaurant] = await db.select().from(schema.restaurants).where(eq(schema.restaurants.slug, args.slug.toLowerCase()));
       if (!restaurant) throw new Error("Restaurant not found.");
       if (!restaurant.orderingOpen) throw new Error("Waiter calls are closed right now.");
-      await audit(db, restaurant.id, "Guest (QR)", "waiter.call", args.tableId || "table");
+      const [calledTable] = args.tableId
+        ? await db.select().from(schema.tables).where(eq(schema.tables.id, args.tableId))
+        : [undefined];
+      await audit(db, restaurant.id, "Guest (QR)", "waiter.call", calledTable ? `Table ${calledTable.name.replace(/^T(?=\d)/i, "")}` : args.tableId || "table");
       return { ok: true };
     },
   }),

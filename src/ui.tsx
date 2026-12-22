@@ -133,7 +133,7 @@ export function MomoIcon({ className = "" }: { className?: string }) {
   );
 }
 
-export const APP_VERSION = "v1.1.2";
+export const APP_VERSION = "v1.1.3";
 export function LogoMark({ size = 36 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="KhajaOS logo" className="shrink-0">
