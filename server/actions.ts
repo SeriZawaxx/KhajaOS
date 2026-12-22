@@ -406,6 +406,45 @@ export const Actions = {
     },
   }),
 
+  getLive: defineAction({
+    description: "Lightweight live slice for staff polling: recent/active orders, their items/payments, tables, recent audit.",
+    request: z.object({ token: z.string(), restaurantId: z.string().default("") }),
+    response: z.any(),
+    async handler(ctx, args) {
+      const user = await authUser(ctx, args.token);
+      if (!user) throw new Error("Please log in again.");
+      const db = ctx.db<typeof schema>();
+      const [myMembers, allRests] = await Promise.all([
+        db.select().from(schema.members).where(eq(schema.members.userId, user.id)),
+        db.select().from(schema.restaurants),
+      ]);
+      const myRests = (user.platformRole ? allRests : allRests.filter((r) => myMembers.some((m) => m.restaurantId === r.id)))
+        .sort((a, b) => a.createdAt - b.createdAt);
+      const restaurant = myRests.find((r) => r.id === args.restaurantId) ?? myRests[0] ?? null;
+      if (!restaurant) return { orders: [], orderItems: [], payments: [], tables: [], auditLogs: [] };
+      const rid = restaurant.id;
+      const member = myMembers.find((m) => m.restaurantId === rid);
+      const isKitchen = member?.role === "kitchen";
+      const since = Date.now() - 2 * 86400000;
+      const [orderRows, tableRows, auditRows] = await Promise.all([
+        db.select().from(schema.orders).where(and(eq(schema.orders.restaurantId, rid), gte(schema.orders.createdAt, since))).orderBy(desc(schema.orders.createdAt)).limit(300),
+        db.select().from(schema.tables).where(eq(schema.tables.restaurantId, rid)),
+        db.select().from(schema.auditLogs).where(eq(schema.auditLogs.restaurantId, rid)).orderBy(desc(schema.auditLogs.createdAt)).limit(30),
+      ]);
+      const ids = orderRows.map((o) => o.id);
+      const [itemRows, payRows] = ids.length ? await Promise.all([
+        db.select().from(schema.orderItems).where(inArray(schema.orderItems.orderId, ids)),
+        isKitchen ? Promise.resolve([]) : db.select().from(schema.payments).where(inArray(schema.payments.orderId, ids)),
+      ]) : [[], []];
+      return {
+        orders: orderRows.map((o) => ({ ...o })),
+        orderItems: itemRows.map((i) => ({ ...i, addons: parseJson(i.addons) })),
+        payments: payRows,
+        tables: tableRows,
+        auditLogs: auditRows,
+      };
+    },
+  }),
   mutate: defineAction({
     description: "Runs one workspace operation (menu, POS, tables, kitchen, orders, inventory, staff, settings, admin) with server-side role checks.",
     request: z.object({

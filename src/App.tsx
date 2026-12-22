@@ -74,6 +74,7 @@ export function App() {
   const [notice, notify] = useNotice();
   const [alerts, setAlerts] = useState<Order[]>([]);
   const [soundOn, setSoundOn] = useState(() => localStorage.getItem("khaja-sound") !== "off");
+  const [soundReady, setSoundReady] = useState(() => sessionStorage.getItem("khaja-sound-ready") === "1");
   const seenOrders = useRef<Set<string> | null>(null);
   const audioCtx = useRef<AudioContext | null>(null);
   const playAlertSound = (kind: "order" | "waiter" = "order") => {
@@ -94,15 +95,50 @@ export function App() {
     } catch { /* sound is best-effort; the pop-up still shows */ }
   };
 
-  const bootstrap = useQuery({ queryKey: ["bootstrap"], queryFn: async () => (await api.bootstrap({})) as Bootstrap });
+  const bootstrap = useQuery({
+    queryKey: ["bootstrap"],
+    queryFn: async () => {
+      const data = (await api.bootstrap({})) as Bootstrap;
+      try { localStorage.setItem("khaja-bootstrap", JSON.stringify(data)); } catch { /* cache is best-effort */ }
+      return data;
+    },
+    initialData: () => {
+      try { const cached = localStorage.getItem("khaja-bootstrap"); return cached ? (JSON.parse(cached) as Bootstrap) : undefined; }
+      catch { return undefined; }
+    },
+    staleTime: 60000,
+  });
   const workspace = useQuery({
     queryKey: ["workspace", token, restaurantId],
     queryFn: async () => (await api.getWorkspace({ token, restaurantId })) as Workspace,
     enabled: !!token,
-    refetchInterval: (() => { try { return JSON.parse(localStorage.getItem("khaja-prefs") ?? "{}").autoRefresh === false ? false : 5000; } catch { return 5000; } })(),
+    refetchInterval: 60000,
     retry: false,
   });
-  const ws = workspace.data;
+  const autoRefresh = (() => { try { return JSON.parse(localStorage.getItem("khaja-prefs") ?? "{}").autoRefresh !== false; } catch { return true; } })();
+  const live = useQuery({
+    queryKey: ["live", token, restaurantId],
+    queryFn: async () => (await api.getLive({ token, restaurantId })) as Pick<Workspace, "orders" | "orderItems" | "payments" | "tables" | "auditLogs">,
+    enabled: !!token && !!workspace.data,
+    refetchInterval: autoRefresh ? 5000 : false,
+    retry: false,
+  });
+  const ws = useMemo(() => {
+    const base = workspace.data;
+    if (!base || !live.data) return base;
+    const liveOrderIds = new Set(live.data.orders.map((o) => o.id));
+    const liveItemOrderIds = new Set(live.data.orderItems.map((i) => i.orderId));
+    const livePayOrderIds = new Set(live.data.payments.map((p) => p.orderId));
+    const auditIds = new Set(live.data.auditLogs.map((a) => a.id));
+    return {
+      ...base,
+      orders: [...live.data.orders, ...base.orders.filter((o) => !liveOrderIds.has(o.id))],
+      orderItems: [...live.data.orderItems, ...base.orderItems.filter((i) => !liveItemOrderIds.has(i.orderId) && !liveOrderIds.has(i.orderId))],
+      payments: [...live.data.payments, ...base.payments.filter((p) => !livePayOrderIds.has(p.orderId) && !liveOrderIds.has(p.orderId))],
+      tables: live.data.tables.length ? live.data.tables : base.tables,
+      auditLogs: [...live.data.auditLogs, ...base.auditLogs.filter((a) => !auditIds.has(a.id))].slice(0, 150),
+    };
+  }, [workspace.data, live.data]);
   const modules = useMemo(() => {
     const base = ws?.member?.modules ?? [];
     return ws?.user.platformRole ? [...base, "admin"] : base;
@@ -230,9 +266,7 @@ export function App() {
   if (!token) {
     return (
       <>
-        {bootstrap.isPending
-          ? <div className="flex min-h-screen items-center justify-center text-[var(--dim)]">Loading KhajaOS…</div>
-          : <Landing
+        {<Landing
               plans={bootstrap.data?.plans ?? []}
               demoRestaurants={bootstrap.data?.demoRestaurants ?? []}
               demoStats={bootstrap.data?.demoStats ?? null}
@@ -312,6 +346,12 @@ export function App() {
               <button type="button" aria-label="Log out" onClick={() => logout.mutate()} className="flex items-center rounded-[10px] border border-[var(--border)] bg-white px-2.5 py-2 lg:hidden"><LogOut size={16} /></button>
             </div>
           </div>
+          {soundOn && !soundReady && (
+            <button type="button" className="w-full bg-amber-100 px-4 py-2 text-sm font-bold text-amber-900 hover:bg-amber-200"
+              onClick={() => { playAlertSound(); sessionStorage.setItem("khaja-sound-ready", "1"); setSoundReady(true); }}>
+              🔔 Tap here to enable new-order sound alerts for this shift
+            </button>
+          )}
           {ws.restaurant?.status === "suspended" && (
             <p className="bg-red-50 px-4 py-2 text-sm font-medium text-[var(--danger)]">This restaurant account is suspended by the platform. Contact KhajaOS support.</p>
           )}
