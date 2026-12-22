@@ -481,10 +481,10 @@ function AuthModal({ mode, planId, plans, demoAccounts, onClose, onDone, switchM
           </button>
         </p>
         {mode === "login" && demoAccounts.length > 0 && (
-          <div className="rounded-2xl bg-[var(--mint)] p-4">
+          <div className="rounded-2xl bg-[var(--mint)] p-3">
             <p className="text-sm font-bold text-[var(--accent-dark)]">Explore the demo restaurant</p>
             <p className="mt-0.5 text-xs text-[var(--dim)]">One tap per role. Demo accounts are visible only to you, the workspace owner.</p>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-2 flex flex-wrap gap-1.5">
               {demoAccounts.map((account) => (
                 <button key={account.email} type="button" disabled={busy} className="btn btn-ghost px-3 py-1.5 text-[13px]" onClick={() => submit(account.email, account.password)}>{account.label}</button>
               ))}

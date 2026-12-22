@@ -807,7 +807,7 @@ export function Orders({ ws, mutate, notify, branchId, go, token }: { ws: Worksp
                   <td className="px-4 py-3.5 font-medium">{o.tableId ? orderTableLabel(ws.tables, o) : titleCase(o.type)}</td>
                   <td className="tnum px-4 py-3.5 font-semibold">{rs(o.total)}</td>
                   <td className="px-4 py-3.5">
-                    <button type="button" onClick={() => setDetail(o)} className="btn btn-ghost px-3.5 py-1.5 text-[13px]"><Eye size={15} /> View Order</button>
+                    <button type="button" onClick={() => setDetail(o)} className="btn btn-ghost whitespace-nowrap px-3.5 py-1.5 text-[13px]"><Eye size={15} /> View Order</button>
                   </td>
                   <td className="px-4 py-3.5">
                     <span className="flex flex-wrap items-center gap-1.5">

@@ -137,12 +137,12 @@ export function LogoMark({ size = 36 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="KhajaOS logo" className="shrink-0">
       <defs>
-        <linearGradient id="khaja-g" x1="0" y1="0" x2="1" y2="1">
+        <linearGradient id={`khaja-g-${size}`} x1="0" y1="0" x2="1" y2="1">
           <stop offset="0" stopColor="#2BD39B" />
           <stop offset="1" stopColor="#116149" />
         </linearGradient>
       </defs>
-      <rect width="64" height="64" rx="16" fill="url(#khaja-g)" />
+      <rect width="64" height="64" rx="16" fill={`url(#khaja-g-${size})`} />
       <path d="M24 15c-1.8 2.2-1.8 4.3 0 6.5M32 13c-1.8 2.2-1.8 4.3 0 6.5M40 15c-1.8 2.2-1.8 4.3 0 6.5" fill="none" stroke="#BFF3DF" strokeWidth="3" strokeLinecap="round" />
       <circle cx="32" cy="26" r="2.6" fill="#FFFFFF" />
       <path d="M14 42a18 13 0 0 1 36 0Z" fill="#FFFFFF" />

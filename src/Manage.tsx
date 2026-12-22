@@ -562,7 +562,7 @@ export function Settings({ ws, mutate, notify, token, onLogout }: { ws: Workspac
                 </label>
               </div>
               <div>
-                <p className="font-bold">Restaurant Logo</p>
+                <p className="font-bold">Upload logo</p>
                 <p className="text-sm text-[var(--dim)]">This logo appears on the customer menu page. PNG, JPG or WebP, max 2MB.</p>
               </div>
             </div>

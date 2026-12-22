@@ -231,7 +231,7 @@ export function Dashboard({ ws, branchId, setBranchId, go, mutate, notify }: {
             ))}
             {!lowStock.length && <li className="text-[var(--dim)]">Stock levels look healthy.</li>}
           </ul>
-          <h3 className="mt-5 font-bold">Recent transactions</h3>
+          <h3 className="mt-5 border-t border-[var(--border)] pt-4 font-bold">Recent transactions</h3>
           <ul className="mt-2 space-y-2 text-sm">
             {ws.payments.slice(0, 4).map((p) => (
               <li key={p.id} className="flex justify-between"><span>{p.method}</span><span className="tnum font-semibold">{npr(p.amountPaisa)}</span></li>
