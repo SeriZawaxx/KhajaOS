@@ -3,9 +3,7 @@
 // This shim is the source form kept in git.
 import { handleApiRequest } from "../server/http.js";
 
-// Vercel Function — region pinned to Mumbai (bom1) in vercel.json so the
-// API runs next to the Supabase database in ap-south-1 (Mumbai).
-export default async function handler(req: Request): Promise<Response> {
+async function handler(req: Request): Promise<Response> {
   const raw = req.method === "POST" ? await req.text() : "";
   const { status, body } = await handleApiRequest(req.method, raw);
   return new Response(JSON.stringify(body), {
@@ -13,3 +11,6 @@ export default async function handler(req: Request): Promise<Response> {
     headers: { "content-type": "application/json" },
   });
 }
+
+export const GET = handler;
+export const POST = handler;
