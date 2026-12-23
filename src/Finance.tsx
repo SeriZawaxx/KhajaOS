@@ -252,7 +252,7 @@ export function Notifications({ ws }: { ws: Workspace }) {
   const items = [
     ...ws.auditLogs.map((a) => {
       const meta = NOTIF_LABELS[a.action] ?? { label: titleCase(a.action.replace(/[._]/g, " ")), kind: "system", icon: "•" };
-      let detail = a.detail;
+      let detail = a.detail.replace(/_/g, " ");
       if (a.action === "waiter.call") {
         const table = ws.tables.find((x) => x.id === a.detail);
         detail = table ? `Table ${table.name.replace(/^T(?=\d)/i, "")} needs a waiter` : a.detail.startsWith("Table") ? `${a.detail} needs a waiter` : "A guest needs a waiter";

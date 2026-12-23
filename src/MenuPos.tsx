@@ -4,7 +4,7 @@ import { Download, Minus, Pencil, Plus, Printer, Search, Trash2 } from "lucide-r
 const fileToBase64 = (file: File) => new Promise<{ dataBase64: string; mimeType: string }>((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve({ dataBase64: String(r.result).split(",")[1] ?? "", mimeType: file.type }); r.onerror = reject; r.readAsDataURL(file); });
 import { api } from "./api";
 import {
-  Empty, Field, Modal, MomoIcon, npr, nprExact, titleCase,
+  Empty, Field, Modal, MomoIcon, npr, nprExact, sortByName, titleCase,
   type MenuItem, type Mutate, type Variant, type Workspace,
 } from "./ui";
 
@@ -283,7 +283,7 @@ export function QrCodes({ ws, mutate, notify, onPreview }: { ws: Workspace; muta
       { label: `${ws.restaurant?.name ?? "Restaurant"} — main menu`, opts: {}, previewLabel: "Open menu" },
       ...ws.branches.map((b) => ({ label: `${b.name} branch`, opts: { branchId: b.id }, previewLabel: "Open branch menu" })),
       { label: "Takeaway counter", opts: { orderType: "takeaway" }, previewLabel: "Open takeaway menu" },
-      ...ws.tables.map((t) => ({ label: `Table ${t.name}`, opts: { tableId: t.id }, previewLabel: "Open table menu" })),
+      ...sortByName(ws.tables).map((t) => ({ label: `Table ${t.name}`, opts: { tableId: t.id }, previewLabel: "Open table menu" })),
     ];
     let live = true;
     void Promise.all(targets.map(async (t) => {
@@ -487,7 +487,7 @@ export function Pos({ ws, mutate, notify, branchId, initialTableId = "" }: { ws:
             <Field label="Table">
               <select aria-label="Table" className="inp" value={tableId} onChange={(e) => setTableId(e.target.value)}>
                 <option value="">Choose…</option>
-                {ws.tables.map((t) => <option key={t.id} value={t.id}>{t.name} ({titleCase(t.status)})</option>)}
+                {sortByName(ws.tables).map((t) => <option key={t.id} value={t.id}>{t.name} ({titleCase(t.status)})</option>)}
               </select>
             </Field>
           )}
@@ -553,7 +553,7 @@ export function Pos({ ws, mutate, notify, branchId, initialTableId = "" }: { ws:
         <p className="mb-2 mt-4 text-xs font-semibold text-[var(--dim)]">Or bill & record payment now — wallet payments are recorded after you receive them; gateway confirmation is never faked.</p>
         <div className="grid grid-cols-2 gap-2">
           {PAYMENT_METHODS.map((m) => (
-            <button key={m} type="button" className="btn btn-primary px-2 text-[13px]" onClick={() => place(m)}>{m}</button>
+            <button key={m} type="button" disabled={!cart.length} className={`btn btn-primary px-2 text-[13px] ${!cart.length ? "opacity-40" : ""}`} onClick={() => place(m)}>{m}</button>
           ))}
         </div>
         <p className="mt-3 text-xs text-[var(--dim)]">Merge bills from Table Management. Void/cancel with reason from Orders (audit logged).</p>

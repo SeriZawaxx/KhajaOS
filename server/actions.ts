@@ -182,7 +182,7 @@ export const Actions = {
       const db = ctx.db<typeof schema>();
       const [planRows, rests] = await Promise.all([
         db.select().from(schema.plans).orderBy(asc(schema.plans.sort)),
-        db.select().from(schema.restaurants).where(eq(schema.restaurants.isDemo, 1)),
+        db.select().from(schema.restaurants).where(eq(schema.restaurants.isDemo, 1)).orderBy(asc(schema.restaurants.createdAt)),
       ]);
       let demoStats = null;
       const demo = rests[0];

@@ -322,7 +322,7 @@ export function Staff({ ws, mutate, notify }: { ws: Workspace; mutate: Mutate; n
 export function Reports({ ws, branchId }: { ws: Workspace; branchId: string }) {
   const [range, setRange] = useState(30);
   const from = startOfDay() - (range - 1) * 86400000;
-  const orders = ws.orders.filter((o) => o.createdAt >= from && (!branchId || o.branchId === branchId) && o.status !== "cancelled");
+  const orders = ws.orders.filter((o) => o.createdAt >= from && (!branchId || o.branchId === branchId) && o.status !== "cancelled").sort((a, b) => b.createdAt - a.createdAt);
   const completed = orders.filter((o) => o.status === "completed" || o.status === "served" || o.paidPaisa >= o.total);
   const revenue = completed.reduce((t, o) => t + o.total, 0);
   const taxTotal = completed.reduce((t, o) => t + o.tax, 0);

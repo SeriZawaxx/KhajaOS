@@ -277,7 +277,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
                     <div className="p-3">
                       <h3 className="text-sm font-bold leading-snug">{item.name}</h3>
                       {item.nameNe && <p className="text-[11px] text-[var(--dim)]">{item.nameNe}</p>}
-                      <p className="mt-1 text-[11px] text-[var(--dim)]">⭐ {item.discountPct > 0 ? "Offer" : "Popular"}{item.description ? ` · ${item.description.slice(0, 28)}${item.description.length > 28 ? "…" : ""}` : ""}</p>
+                      <p className="mt-1 text-[11px] text-[var(--dim)]">{item.discountPct > 0 ? "⭐ Offer" : ""}{item.description ? ` · ${item.description.slice(0, 28)}${item.description.length > 28 ? "…" : ""}` : ""}</p>
                       <div className="mt-2 flex items-center justify-between">
                         <span className="tnum text-sm font-extrabold">
                           {item.discountPct > 0 && <span className="mr-1 text-xs font-medium text-[var(--dim)] line-through">{npr(item.pricePaisa)}</span>}
@@ -298,7 +298,7 @@ export function Customer({ slug, tableId: scannedTableId = "", branchId: scanned
             </section>
           );
         })}
-        {!visible.length && <p className="py-10 text-center text-[var(--dim)]">No dishes match your search.</p>}
+        {!visible.length && <p className="py-10 text-center text-[var(--dim)]">{search ? "No dishes match your search." : "No dishes in this category yet."}</p>}
         {history.length > 0 && !placed && (
           <section className="card p-4">
             <h2 className="text-center font-bold">Your recent orders here</h2>

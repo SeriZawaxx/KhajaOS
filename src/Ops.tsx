@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import { api } from "./api";
 import { Armchair, ArrowRightLeft, Banknote, Bell, BellOff, CheckCircle2, ChefHat, Copy, CreditCard, Download, Eye, KeyRound, Merge, Pencil, Plus, Printer, QrCode, Receipt, RefreshCw, Search, Trash2, X } from "lucide-react";
 import {
-  Empty, Field, Modal, ORDER_STATUSES, StatusChip, fmtDateTime, npr, nprExact, orderTableLabel, titleCase,
+  Empty, Field, Modal, ORDER_STATUSES, StatusChip, fmtDateTime, npr, nprExact, orderTableLabel, sortByName, titleCase,
   type Mutate, type Order, type Workspace,
 } from "./ui";
 
@@ -73,7 +73,7 @@ export function OrderDetail({ ws, order, run, onClose, unlockPassword = "", toke
 
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" role="dialog" aria-label={`Order ${ordLabel(order.orderNo)}`}>
-      <div className="flex max-h-[94vh] w-full flex-col overflow-hidden rounded-t-3xl bg-[var(--bg)] shadow-xl sm:max-w-3xl sm:rounded-3xl">
+      <div className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-[var(--bg)] shadow-xl sm:max-w-3xl sm:rounded-3xl">
         <div className="flex items-center justify-between bg-[var(--accent-dark)] px-5 py-4 text-white">
           <h3 className="text-lg font-extrabold">Order {ordLabel(order.orderNo)}</h3>
           <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-1.5 hover:bg-white/15"><X size={20} /></button>
@@ -116,7 +116,7 @@ export function OrderDetail({ ws, order, run, onClose, unlockPassword = "", toke
                       <p className="font-bold">{i.name}{i.variant ? <span className="font-medium text-[var(--dim)]"> ({i.variant})</span> : null}</p>
                       {i.addons.length > 0 && <p className="text-sm text-[var(--dim)]">+ {i.addons.map((a) => a.name).join(", ")}</p>}
                       {i.note && <p className="text-sm text-[var(--dim)]">“{i.note}”</p>}
-                      <p className="text-sm text-[var(--dim)]">{i.qty} × {rs(i.unitPrice)} · {i.station} · {titleCase(i.status)}</p>
+                      <p className="text-sm text-[var(--dim)]">{i.qty} × {rs(i.unitPrice)} · {i.station} · {order.status === "completed" || order.status === "served" ? "Done" : titleCase(i.status)}</p>
                     </div>
                     <span className="tnum font-extrabold text-[var(--accent-dark)]">{rs(i.unitPrice * i.qty)}</span>
                   </div>
@@ -259,7 +259,7 @@ export function Tables({ ws, mutate, notify, branchId, onTakeOrder, onPreview }:
   const [qrTableId, setQrTableId] = useState("");
   const [qrImg, setQrImg] = useState("");
   const [warnTableId, setWarnTableId] = useState("");
-  const tables = ws.tables.filter((t) => !branchId || t.branchId === branchId || !t.branchId);
+  const tables = sortByName(ws.tables.filter((t) => !branchId || t.branchId === branchId || !t.branchId));
   const open = activeOrders(ws);
   const orderFor = (tableId: string) => open.find((o) => o.tableId === tableId);
   const selTable = ws.tables.find((t) => t.id === selected);
@@ -555,6 +555,8 @@ export function Kds({ ws, mutate, notify }: { ws: Workspace; mutate: Mutate; not
   }, [newCount, sound]);
   const elapsed = (ms: number) => {
     const sec = Math.max(0, Math.floor((now - ms) / 1000));
+    if (sec >= 86400) return `${Math.floor(sec / 86400)}d ${Math.floor((sec % 86400) / 3600)}h`;
+    if (sec >= 3600) return `${Math.floor(sec / 3600)}h ${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")}m`;
     return `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
   };
   return (
@@ -593,7 +595,7 @@ export function Kds({ ws, mutate, notify }: { ws: Workspace; mutate: Mutate; not
                       {i.note && <span className="block text-xs font-semibold text-[var(--danger)]">“{i.note}”</span>}
                       <span className="block text-xs text-[var(--dim)]">{i.station}</span>
                     </span>
-                    <button type="button" className={`btn px-2.5 py-1 text-xs ${i.status === "ready" ? "btn-ghost" : "btn-mint"}`}
+                    <button type="button" disabled={order.status === "new"} title={order.status === "new" ? "Accept the order first" : undefined} className={`btn px-2.5 py-1 text-xs ${i.status === "ready" ? "btn-ghost" : "btn-mint"} ${order.status === "new" ? "opacity-40" : ""}`}
                       onClick={() => run("order.itemStatus", { id: i.id, status: i.status === "ready" ? "pending" : "ready" }, "Item status updated.")}>
                       {i.status === "ready" ? "Undo" : "Done"}
                     </button>
@@ -748,6 +750,7 @@ export function SettleBill({ ws, order, run, onClose }: { ws: Workspace; order: 
 }
 
 export function Orders({ ws, mutate, notify, branchId, go, token }: { ws: Workspace; mutate: Mutate; notify: (m: string) => void; branchId: string; go?: (view: string) => void; token?: string }) {
+  const [limit, setLimit] = useState(100);
   const [error, setError] = useState("");
   const run = useRun(mutate, notify, setError);
   const [status, setStatus] = useState("all");
@@ -794,7 +797,7 @@ export function Orders({ ws, mutate, notify, branchId, go, token }: { ws: Worksp
             </tr>
           </thead>
           <tbody>
-            {orders.slice(0, 100).map((o) => {
+            {orders.slice(0, limit).map((o) => {
               const balance = Math.max(0, o.total - o.paidPaisa);
               const payments = ws.payments.filter((p) => p.orderId === o.id);
               const lastMethod = payments[payments.length - 1]?.method.replace(" (recorded)", "") ?? "";
@@ -832,7 +835,7 @@ export function Orders({ ws, mutate, notify, branchId, go, token }: { ws: Worksp
         </table>
         {!orders.length
           ? <p className="p-8 text-center text-sm text-[var(--dim)]">No orders match. QR and POS orders will appear here with full history.</p>
-          : <p className="py-3 text-center text-sm text-[var(--dim)]">Showing {Math.min(orders.length, 100)} of {orders.length} orders</p>}
+          : <div className="flex items-center justify-center gap-3 py-3"><p className="text-sm text-[var(--dim)]">Showing {Math.min(orders.length, limit)} of {orders.length} orders</p>{limit < orders.length && <button type="button" className="btn btn-ghost px-3 py-1.5 text-[13px]" onClick={() => setLimit((v) => v + 100)}>Load more</button>}</div>}
       </div>
       {detail && <OrderDetail ws={ws} order={ws.orders.find((o) => o.id === detail.id) ?? detail} run={run} unlockPassword={unlocked?.orderId === detail.id ? unlocked.password : ""} token={token} onUnlock={(password) => setUnlocked({ orderId: detail.id, password })} onClose={() => setDetail(null)} />}
       {unlocking && (

@@ -307,6 +307,11 @@ export function App() {
                   {ws.orders.filter((o) => o.status === "new").length}
                 </span>
               )}
+              {item.view === "notifications" && ws.auditLogs.filter((x) => x.createdAt > Number(localStorage.getItem("khaja-notif-read") ?? 0)).length > 0 && (
+                <span className="ml-auto rounded-full bg-[var(--accent)] px-2 py-0.5 text-[11px] font-bold text-white">
+                  {ws.auditLogs.filter((x) => x.createdAt > Number(localStorage.getItem("khaja-notif-read") ?? 0)).length}
+                </span>
+              )}
             </button>
           ))}
         </nav>
@@ -314,7 +319,7 @@ export function App() {
           <p className="font-bold">{ws.user.name}</p>
           <p className="text-xs text-[var(--dim)]">{ROLE_LABELS[ws.user.platformRole] ?? ROLE_LABELS[ws.member?.role ?? ""] ?? ws.member?.role}</p>
           <button type="button" onClick={() => logout.mutate()} className="mt-2 flex items-center gap-1.5 font-semibold text-[var(--accent-dark)]"><LogOut size={15} /> Log out</button>
-          <p className="mt-3 text-[11px] text-[var(--dim)]">KhajaOS by <strong>8848 Designs</strong> · v1.1.3</p>
+          <p className="mt-3 text-[11px] text-[var(--dim)]">KhajaOS by <strong>8848 Designs</strong> · v1.2.0</p>
         </div>
       </aside>
 

@@ -141,7 +141,7 @@ export function Dashboard({ ws, branchId, setBranchId, go, mutate, notify }: {
             <ResponsiveContainer width="100%" height="100%">
               <AreaChart data={days}>
                 <CartesianGrid stroke="#E5EDE8" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={24} />
                 <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 100) / 10}k` : `${Math.round(v)}`)} />
                 <Tooltip formatter={(v) => [`NPR ${Number(v).toLocaleString()}`, "Revenue"]} />
                 <Area type="monotone" dataKey="revenue" stroke="#20B486" fill="#E9F8F1" strokeWidth={2.5} />
@@ -153,7 +153,7 @@ export function Dashboard({ ws, branchId, setBranchId, go, mutate, notify }: {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={days}>
                 <CartesianGrid stroke="#E5EDE8" vertical={false} />
-                <XAxis dataKey="label" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11 }} tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={24} />
                 <YAxis tick={{ fontSize: 11 }} tickLine={false} axisLine={false} allowDecimals={false} />
                 <Tooltip formatter={(v) => [v, "Orders"]} />
                 <Bar dataKey="orders" fill="#116149" radius={[4, 4, 0, 0]} />
