@@ -74,8 +74,8 @@ export function Landing({ plans, demoRestaurants, demoStats, onStart, onLogin, o
 
       <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-14 pt-10 lg:grid-cols-2 lg:pt-16">
         <div>
-          <span className="chip bg-[var(--mint)] text-[var(--accent-dark)]">Built for restaurants in Nepal</span>
-          <h1 className="mt-4 text-4xl font-extrabold leading-tight tracking-tight lg:text-5xl">Run Your Restaurant Smarter.</h1>
+          <span className="chip bg-[var(--mint)] text-[var(--accent-dark)]">Built in Nepal, for Nepal 🇳🇵</span>
+          <h1 className="mt-4 text-4xl font-extrabold leading-tight tracking-tight lg:text-5xl">Run Your Restaurant <span className="text-[var(--accent)]">Smarter.</span></h1>
           <p className="mt-4 max-w-lg text-lg text-[var(--dim)]">Manage orders, tables, menus, billing, kitchen operations and inventory — all from one powerful platform.</p>
           <div className="mt-7 flex flex-wrap gap-3">
             <button type="button" onClick={() => onStart(plans[1]?.id ?? "")} className="btn btn-primary px-6 py-3 text-base">Start Free Trial</button>
@@ -129,6 +129,29 @@ export function Landing({ plans, demoRestaurants, demoStats, onStart, onLogin, o
                 </div>
               );
             })}
+          </div>
+        </div>
+      </section>
+
+
+      <section className="mx-auto max-w-6xl px-4 pb-14">
+        <div className="card p-6 sm:p-8">
+          <h2 className="text-center text-3xl font-extrabold tracking-tight">Running a restaurant shouldn't be this hard</h2>
+          <p className="mx-auto mt-2 max-w-2xl text-center text-[var(--dim)]">Every day, owners lose time and money to the same old problems. KhajaOS fixes every one.</p>
+          <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {["Handwritten KOTs get lost","Billing errors, cash mismatch","Sales written in a copy book","Stock finishes mid-rush"].map((x) => (
+              <div key={x} className="rounded-2xl bg-red-50 p-4 text-sm font-semibold text-red-900">❌ {x}</div>
+            ))}
+            {["QR order → kitchen instantly","Auto bill with VAT + service","Live revenue dashboard","Low-stock alerts before rush"].map((x) => (
+              <div key={x} className="rounded-2xl bg-[var(--mint)] p-4 text-sm font-semibold text-[var(--accent-dark)]">✅ {x}</div>
+            ))}
+          </div>
+          <div className="mt-8 rounded-3xl bg-gradient-to-br from-[var(--accent)] to-[var(--accent-dark)] p-6 text-center text-white sm:p-8">
+            <p className="text-xs font-extrabold uppercase tracking-widest opacity-85">Try it free</p>
+            <h3 className="mt-1 text-2xl font-extrabold">Explore the live demo yourself — in seconds</h3>
+            <p className="mx-auto mt-2 max-w-xl text-sm opacity-90">No sales calls. No credit card. Full dashboard with sample menu, tables and orders, ready right now.</p>
+            <button type="button" onClick={onLogin} className="btn mt-5 bg-white px-6 py-3 text-base font-extrabold text-[var(--accent-dark)]">Open Demo Dashboard</button>
+            <p className="mt-3 text-xs opacity-80">Takes under a minute · Explore freely</p>
           </div>
         </div>
       </section>
