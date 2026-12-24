@@ -1,0 +1,23 @@
+{
+	"appId": "com.designs8848.khajaos",
+	"appName": "KhajaOS",
+	"webDir": "dist",
+	"server": {
+		"url": "https://khajaos.vercel.app",
+		"cleartext": false
+	},
+	"android": {
+		"backgroundColor": "#20B486"
+	},
+	"plugins": {
+		"SplashScreen": {
+			"launchShowDuration": 1200,
+			"backgroundColor": "#20B486",
+			"showSpinner": false
+		},
+		"StatusBar": {
+			"style": "LIGHT",
+			"backgroundColor": "#20B486"
+		}
+	}
+}

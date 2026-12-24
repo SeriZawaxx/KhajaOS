@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">KhajaOS</string>
+    <string name="title_activity_main">KhajaOS</string>
+    <string name="package_name">com.designs8848.khajaos</string>
+    <string name="custom_url_scheme">com.designs8848.khajaos</string>
+</resources>
