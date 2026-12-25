@@ -138,13 +138,19 @@ function parseMenuText(text: string): ScanItem[] {
   }
   return items;
 }
-function MenuScan({ ws, mutate, notify, onClose }: { ws: Workspace; mutate: Mutate; notify: (m: string) => void; onClose: () => void }) {
+function MenuScan({ ws, mutate, notify, token, onClose }: { ws: Workspace; mutate: Mutate; notify: (m: string) => void; token: string; onClose: () => void }) {
   const [busy, setBusy] = useState("");
   const [items, setItems] = useState<ScanItem[] | null>(null);
   const [error, setError] = useState("");
   const scan = async (file: File) => {
-    setError(""); setBusy("Reading menu photo…");
+    setError(""); setBusy("AI reading menu photo…");
     try {
+      try {
+        const { dataBase64, mimeType } = await fileToBase64(file);
+        const ai = await api.scanMenu({ token, dataBase64, mimeType }) as { items: ScanItem[] };
+        if (ai.items?.length) { setItems(ai.items); setBusy(""); return; }
+      } catch { /* fall through to OCR */ }
+      setBusy("Reading menu photo…");
       const w = window as unknown as { Tesseract?: { recognize: (f: File | Blob, lang: string, opts?: unknown) => Promise<{ data: { text: string } }> } };
       if (!w.Tesseract) {
         await new Promise<void>((resolve, reject) => {
@@ -313,7 +319,7 @@ export function MenuManager({ ws, mutate, notify, token }: { ws: Workspace; muta
         </section>
       ))}
 
-      {scanning && <MenuScan ws={ws} mutate={mutate} notify={notify} onClose={() => setScanning(false)} />}
+      {scanning && <MenuScan ws={ws} mutate={mutate} notify={notify} token={token} onClose={() => setScanning(false)} />}
       {catForm && (
         <Modal title={catForm.id ? "Edit category" : "Add category"} onClose={() => setCatForm(null)}>
           <div className="space-y-3">

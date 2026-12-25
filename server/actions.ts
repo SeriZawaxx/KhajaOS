@@ -465,6 +465,7 @@ export const Actions = {
       // Platform-admin operations
       if (op.startsWith("admin.")) {
         if (!user.platformRole) throw new Error("Platform admin access required.");
+        if (user.email.endsWith("@khajaos.demo")) throw new Error("Demo admin is read-only. Log in with a real platform account to make changes.");
         if (op === "admin.planSave") {
           const values = {
             name: s(p, "name"), pricePaisa: Math.round(n(p, "pricePaisa")), period: s(p, "period", "month"),
@@ -913,6 +914,31 @@ export const Actions = {
     },
   }),
 
+
+  scanMenu: defineAction({
+    description: "AI vision menu scan: reads a menu photo with Gemini and returns structured items. Requires GEMINI_API_KEY env.",
+    request: z.object({ token: z.string(), dataBase64: z.string().max(6_000_000), mimeType: z.string().max(60) }),
+    response: z.any(),
+    async handler(ctx, args) {
+      const user = await authUser(ctx, args.token);
+      if (!user) throw new Error("Please log in again.");
+      const key = process.env.GEMINI_API_KEY;
+      if (!key) throw new Error("AI vision not configured yet (GEMINI_API_KEY missing).");
+      const prompt = "Read this restaurant menu photo. Return ONLY a JSON array, no markdown, of objects {\"category\":string,\"name\":string,\"price\":number}. Price is the numeric price in NPR (no currency symbol). Use the printed category headings; if none, use \"Menu\". Include every item with a visible price. Do not invent items or prices.";
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${key}`, {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: args.mimeType, data: args.dataBase64 } }] }], generationConfig: { temperature: 0 } }),
+      });
+      if (!res.ok) throw new Error(`AI vision failed (${res.status}). Try again or use OCR scan.`);
+      const data = await res.json() as { candidates?: { content?: { parts?: { text?: string }[] } }[] };
+      const text = data.candidates?.[0]?.content?.parts?.map((x) => x.text ?? "").join("") ?? "";
+      const match = text.match(/\[[\s\S]*\]/);
+      if (!match) throw new Error("AI could not read items from this photo.");
+      const parsed = JSON.parse(match[0]) as { category?: string; name?: string; price?: number }[];
+      return { items: parsed.filter((i) => i.name && Number(i.price) > 0).map((i) => ({ category: String(i.category || "Menu"), name: String(i.name), price: String(Math.round(Number(i.price))) })) };
+    },
+  }),
+
   uploadImage: defineAction({
     description: "Uploads a menu item photo to owned blob storage and returns its URL.",
     request: z.object({ token: z.string(), dataBase64: z.string().max(4_000_000), mimeType: z.string().max(60) }),
@@ -1029,11 +1055,12 @@ export const Actions = {
         db.select().from(schema.users), db.select().from(schema.members),
         db.select().from(schema.orders), db.select().from(schema.branches),
       ]);
+      const visibleRests = user.email.endsWith("@khajaos.demo") ? rests.filter((r) => r.isDemo) : rests;
       return {
-        restaurants: rests, plans: planRows.map((p) => ({ ...p, features: parseJson(p.features) })),
+        restaurants: visibleRests, plans: planRows.map((p) => ({ ...p, features: parseJson(p.features) })),
         subscriptions: subs, support,
         counts: { users: allUsers.length, members: allMembers.length, orders: allOrders.length, branches: allBranches.length },
-        ordersByRestaurant: rests.map((r) => ({ id: r.id, orders: allOrders.filter((o) => o.restaurantId === r.id).length })),
+        ordersByRestaurant: visibleRests.map((r) => ({ id: r.id, orders: allOrders.filter((o) => o.restaurantId === r.id).length })),
       };
     },
   }),
