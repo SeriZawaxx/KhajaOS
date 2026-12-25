@@ -109,12 +109,22 @@ function ImageCropper({ src, onCancel, onDone }: { src: string; onCancel: () => 
 
 
 
+async function preprocessImage(file: File): Promise<Blob> {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(2.5, Math.max(1, 2200 / bmp.width));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bmp.width * scale); canvas.height = Math.round(bmp.height * scale);
+  const ctx = canvas.getContext("2d")!;
+  ctx.filter = "grayscale(1) contrast(1.35) brightness(1.05)";
+  ctx.drawImage(bmp, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve) => canvas.toBlob((b) => resolve(b ?? file), "image/png"));
+}
 type ScanItem = { category: string; name: string; price: string };
 function parseMenuText(text: string): ScanItem[] {
   const items: ScanItem[] = [];
   let category = "Menu";
   for (const raw of text.split("\n")) {
-    const line = raw.replace(/[|_]+/g, " ").replace(/\s+/g, " ").trim();
+    const line = raw.replace(/[|_]+/g, " ").replace(/^\s*[•·\-*]\s*/, "").replace(/\s+/g, " ").trim();
     if (line.length < 3) continue;
     const m = line.match(/^(.*?)[.\-–—:·•\s]*(?:rs\.?|npr)?\s*(\d{2,5})(?:\.\d{1,2})?\s*\/-?\s*$/i);
     if (m && /[a-zA-Z]/.test(m[1] ?? "")) {
@@ -144,7 +154,8 @@ function MenuScan({ ws, mutate, notify, onClose }: { ws: Workspace; mutate: Muta
           document.head.appendChild(s);
         });
       }
-      const res = await w.Tesseract!.recognize(file, "eng", { logger: (m: { status: string; progress: number }) => { if (m.status === "recognizing text") setBusy(`Reading menu… ${Math.round(m.progress * 100)}%`); } });
+      const prepped = await preprocessImage(file);
+      const res = await w.Tesseract!.recognize(prepped, "eng", { tessedit_pageseg_mode: "6", logger: (m: { status: string; progress: number }) => { if (m.status === "recognizing text") setBusy(`Reading menu… ${Math.round(m.progress * 100)}%`); } });
       const parsed = parseMenuText(res.data.text);
       if (!parsed.length) { setError("No items with prices found. Try a clearer, straight photo with good light."); }
       setItems(parsed);
