@@ -108,12 +108,112 @@ function ImageCropper({ src, onCancel, onDone }: { src: string; onCancel: () => 
 }
 
 
+
+type ScanItem = { category: string; name: string; price: string };
+function parseMenuText(text: string): ScanItem[] {
+  const items: ScanItem[] = [];
+  let category = "Menu";
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/[|_]+/g, " ").replace(/\s+/g, " ").trim();
+    if (line.length < 3) continue;
+    const m = line.match(/^(.*?)[.\-–—:·•\s]*(?:rs\.?|npr)?\s*(\d{2,5})(?:\.\d{1,2})?\s*\/-?\s*$/i);
+    if (m && /[a-zA-Z]/.test(m[1] ?? "")) {
+      const name = (m[1] ?? "").replace(/[.\-–—:·•]+$/g, "").trim();
+      const price = m[2] ?? "";
+      if (name.length >= 3 && Number(price) >= 10 && Number(price) <= 10000) items.push({ category, name, price });
+    } else if (line.length <= 40 && !/\d{3,}/.test(line) && /[a-zA-Z]/.test(line) && !/menu|price|rs\b/i.test(line)) {
+      category = line.replace(/[^a-zA-Z &/]/g, "").trim() || category;
+      if (category.length < 3) category = "Menu";
+    }
+  }
+  return items;
+}
+function MenuScan({ ws, mutate, notify, onClose }: { ws: Workspace; mutate: Mutate; notify: (m: string) => void; onClose: () => void }) {
+  const [busy, setBusy] = useState("");
+  const [items, setItems] = useState<ScanItem[] | null>(null);
+  const [error, setError] = useState("");
+  const scan = async (file: File) => {
+    setError(""); setBusy("Reading menu photo…");
+    try {
+      const w = window as unknown as { Tesseract?: { recognize: (f: File, lang: string, opts?: unknown) => Promise<{ data: { text: string } }> } };
+      if (!w.Tesseract) {
+        await new Promise<void>((resolve, reject) => {
+          const s = document.createElement("script");
+          s.src = "https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+          s.onload = () => resolve(); s.onerror = () => reject(new Error("Could not load scanner. Check internet and retry."));
+          document.head.appendChild(s);
+        });
+      }
+      const res = await w.Tesseract!.recognize(file, "eng", { logger: (m: { status: string; progress: number }) => { if (m.status === "recognizing text") setBusy(`Reading menu… ${Math.round(m.progress * 100)}%`); } });
+      const parsed = parseMenuText(res.data.text);
+      if (!parsed.length) { setError("No items with prices found. Try a clearer, straight photo with good light."); }
+      setItems(parsed);
+    } catch (e) { setError(e instanceof Error ? e.message : "Scan failed. Please retry."); }
+    setBusy("");
+  };
+  const importAll = async () => {
+    if (!items?.length) return;
+    setBusy("Adding items…"); setError("");
+    try {
+      const catIds = new Map(ws.categories.map((c) => [c.name.toLowerCase(), c.id]));
+      const existing = new Set(ws.items.map((i) => i.name.toLowerCase()));
+      let added = 0; let skipped = 0;
+      for (const it of items) {
+        if (!it.name.trim() || existing.has(it.name.trim().toLowerCase())) { skipped++; continue; }
+        let catId = catIds.get(it.category.toLowerCase());
+        if (!catId) {
+          const r = await mutate("category.save", { name: it.category, nameNe: "", sort: catIds.size, active: 1 }) as { id?: string };
+          catId = r?.id || ws.categories[0]?.id || "";
+          if (catId) catIds.set(it.category.toLowerCase(), catId);
+        }
+        if (!catId) { skipped++; continue; }
+        await mutate("item.save", { categoryId: catId, name: it.name.trim(), nameNe: "", description: "", pricePaisa: Math.round(parseFloat(it.price || "0") * 100), imageUrl: "", station: "Kitchen", variants: [], addons: [], available: 1, soldOut: 0, discountPct: 0, sort: added });
+        existing.add(it.name.trim().toLowerCase()); added++;
+      }
+      notify(`Menu scan: ${added} items added${skipped ? `, ${skipped} skipped (duplicate/empty)` : ""}.`);
+      onClose();
+    } catch (e) { setError(e instanceof Error ? e.message : "Import failed."); }
+    setBusy("");
+  };
+  return (
+    <Modal title="📸 Scan menu photo" onClose={onClose}>
+      <div className="space-y-4">
+        <p className="text-sm text-[var(--dim)]">Upload a clear photo of a printed menu. Items, categories and prices are detected automatically — edit anything before adding.</p>
+        {error && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-sm font-medium text-[var(--danger)]">{error}</p>}
+        <label className="block cursor-pointer rounded-2xl border-2 border-dashed border-[var(--accent)] bg-[var(--mint)] p-6 text-center">
+          <span className="text-3xl">🧾</span>
+          <span className="mt-1 block font-bold">{busy || "Tap to upload / take menu photo"}</span>
+          <span className="text-xs text-[var(--dim)]">JPG or PNG · straight photo, good light works best</span>
+          <input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void scan(f); }} />
+        </label>
+        {items && items.length > 0 && (
+          <>
+            <p className="font-bold">{items.length} items found — check & edit:</p>
+            <div className="max-h-[46dvh] space-y-2 overflow-y-auto pr-1">
+              {items.map((it, idx) => (
+                <div key={idx} className="flex items-center gap-2">
+                  <input aria-label="Category" className="inp w-28 py-2 text-xs" value={it.category} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, category: e.target.value } : x))} />
+                  <input aria-label="Item name" className="inp flex-1 py-2" value={it.name} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, name: e.target.value } : x))} />
+                  <input aria-label="Price" inputMode="numeric" className="inp w-24 py-2" value={it.price} onChange={(e) => setItems(items.map((x, i) => i === idx ? { ...x, price: e.target.value } : x))} />
+                  <button type="button" aria-label={`Remove ${it.name}`} className="btn btn-danger px-2.5" onClick={() => setItems(items.filter((_, i) => i !== idx))}><Trash2 size={15} /></button>
+                </div>
+              ))}
+            </div>
+            <button type="button" className="btn btn-primary w-full py-3" disabled={!!busy} onClick={() => void importAll()}>{busy || `Add ${items.length} items to menu`}</button>
+          </>
+        )}
+      </div>
+    </Modal>
+  );
+}
+
 export function MenuManager({ ws, mutate, notify, token }: { ws: Workspace; mutate: Mutate; notify: (m: string) => void; token: string }) {
   const [catForm, setCatForm] = useState<{ id: string; name: string; nameNe: string; sort: number } | null>(null);
   const [itemForm, setItemForm] = useState<Record<string, string> | null>(null);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [cropping, setCropping] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
   const run = async (op: string, payload: Record<string, unknown>, msg: string) => {
     try { await mutate(op, payload); notify(msg); setError(""); }
     catch (e) { setError(e instanceof Error ? e.message : "Something went wrong."); }
@@ -160,6 +260,7 @@ export function MenuManager({ ws, mutate, notify, token }: { ws: Workspace; muta
       <div className="flex flex-wrap gap-2">
         <button type="button" className="btn btn-primary" onClick={() => openItem()} disabled={!ws.categories.length}><Plus size={16} /> Add menu item</button>
         <button type="button" className="btn btn-ghost" onClick={() => setCatForm({ id: "", name: "", nameNe: "", sort: ws.categories.length })}><Plus size={16} /> Add category</button>
+        <button type="button" className="btn btn-ghost" onClick={() => setScanning(true)}>📸 Scan menu</button>
         <label className="relative ml-auto"><Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[var(--dim)]" /><input aria-label="Search menu items" placeholder="Search items…" className="inp w-52 py-2 pl-9" value={search} onChange={(e) => setSearch(e.target.value)} /></label>
         <span className="self-center text-sm text-[var(--dim)]">Public menu code: <strong className="text-[var(--accent-dark)]">{ws.restaurant?.slug}</strong></span>
       </div>
@@ -201,6 +302,7 @@ export function MenuManager({ ws, mutate, notify, token }: { ws: Workspace; muta
         </section>
       ))}
 
+      {scanning && <MenuScan ws={ws} mutate={mutate} notify={notify} onClose={() => setScanning(false)} />}
       {catForm && (
         <Modal title={catForm.id ? "Edit category" : "Add category"} onClose={() => setCatForm(null)}>
           <div className="space-y-3">
