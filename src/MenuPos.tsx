@@ -145,7 +145,7 @@ function MenuScan({ ws, mutate, notify, onClose }: { ws: Workspace; mutate: Muta
   const scan = async (file: File) => {
     setError(""); setBusy("Reading menu photo…");
     try {
-      const w = window as unknown as { Tesseract?: { recognize: (f: File, lang: string, opts?: unknown) => Promise<{ data: { text: string } }> } };
+      const w = window as unknown as { Tesseract?: { recognize: (f: File | Blob, lang: string, opts?: unknown) => Promise<{ data: { text: string } }> } };
       if (!w.Tesseract) {
         await new Promise<void>((resolve, reject) => {
           const s = document.createElement("script");
