@@ -72,7 +72,7 @@ export function OrderDetail({ ws, order, run, onClose, unlockPassword = "", toke
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 sm:items-center sm:p-4" role="dialog" aria-label={`Order ${ordLabel(order.orderNo)}`}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 sm:p-4" role="dialog" aria-label={`Order ${ordLabel(order.orderNo)}`}>
       <div className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-[var(--bg)] shadow-xl sm:max-w-3xl sm:rounded-3xl">
         <div className="flex items-center justify-between bg-[var(--accent-dark)] px-5 py-4 text-white">
           <h3 className="text-lg font-extrabold">Order {ordLabel(order.orderNo)}</h3>

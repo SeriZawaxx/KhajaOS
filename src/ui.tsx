@@ -89,8 +89,8 @@ export function Empty({ title, hint, action }: { title: string; hint?: string; a
 }
 export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" role="dialog" aria-label={title}>
-      <div className={`max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl ${wide ? "sm:max-w-2xl" : "sm:max-w-md"}`}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-3 sm:p-4" role="dialog" aria-label={title}>
+      <div className={`max-h-[88dvh] w-full overflow-y-auto rounded-3xl bg-white p-5 shadow-xl ${wide ? "sm:max-w-2xl" : "sm:max-w-md"}`}>
         <div className="mb-4 flex items-center justify-between">
           <h3 className="text-lg font-bold">{title}</h3>
           <button type="button" aria-label="Close" onClick={onClose} className="rounded-full p-1.5 hover:bg-[var(--mint)]"><X size={20} /></button>
@@ -134,7 +134,7 @@ export function MomoIcon({ className = "" }: { className?: string }) {
 }
 
 export const sortByName = <T extends { name: string }>(rows: T[]): T[] => [...rows].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-export const APP_VERSION = "v1.8.1";
+export const APP_VERSION = "v1.8.2";
 export function LogoMark({ size = 36 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="KhajaOS logo" className="shrink-0">

@@ -319,7 +319,7 @@ export function App() {
           <p className="font-bold">{ws.user.name}</p>
           <p className="text-xs text-[var(--dim)]">{ROLE_LABELS[ws.user.platformRole] ?? ROLE_LABELS[ws.member?.role ?? ""] ?? ws.member?.role}</p>
           <button type="button" onClick={() => logout.mutate()} className="mt-2 flex items-center gap-1.5 font-semibold text-[var(--accent-dark)]"><LogOut size={15} /> Log out</button>
-          <p className="mt-3 text-[11px] text-[var(--dim)]">KhajaOS by <strong>8848 Designs</strong> · v1.8.1</p>
+          <p className="mt-3 text-[11px] text-[var(--dim)]">KhajaOS by <strong>8848 Designs</strong> · v1.8.2</p>
         </div>
       </aside>
 
