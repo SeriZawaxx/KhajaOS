@@ -75,7 +75,7 @@ export function Landing({ plans, demoRestaurants, demoStats, onStart, onLogin, o
       <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 pb-14 pt-10 lg:grid-cols-2 lg:pt-16">
         <div>
           <span className="chip bg-[var(--mint)] text-[var(--accent-dark)]">Built in Nepal, for Nepal 🇳🇵</span>
-          <h1 className="mt-4 text-4xl font-extrabold leading-tight tracking-tight lg:text-5xl">Run Your Restaurant <span className="text-[var(--accent)]">Smarter.</span></h1>
+          <h1 className="text-reveal mt-4 text-4xl font-extrabold leading-tight tracking-tight lg:text-5xl">Run Your Restaurant <span className="text-[var(--accent)]">Smarter.</span></h1>
           <p className="mt-4 max-w-lg text-lg text-[var(--dim)]">Manage orders, tables, menus, billing, kitchen operations and inventory — all from one powerful platform.</p>
           <div className="mt-7 flex flex-wrap gap-3">
             <button type="button" onClick={() => onStart(plans[1]?.id ?? "")} className="btn btn-primary px-6 py-3 text-base">Start Free Trial</button>
