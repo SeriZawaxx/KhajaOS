@@ -173,7 +173,29 @@ html,body{overflow-x:hidden;max-width:100vw}
 body{font-feature-settings:"zero" 1}
 .btn,button{white-space:nowrap}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.card{box-shadow:0 8px 28px rgba(17,97,73,.08)}
+.card{box-shadow:0 8px 28px rgba(0,66,172,.10)}
 .min-h-screen{min-height:100svh}
 small,.text-xs{font-weight:500}
 blockquote{hanging-punctuation:first}
+
+/* v1.8.0 high-craft transitions (reel reference) */
+@keyframes num-pop{0%{transform:translateY(8px) scale(.92);opacity:0}60%{transform:translateY(-2px) scale(1.04)}100%{transform:none;opacity:1}}
+.num-pop{display:inline-block;animation:num-pop .5s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes text-reveal{from{opacity:0;transform:translateY(14px);filter:blur(6px)}to{opacity:1;transform:none;filter:none}}
+.text-reveal{animation:text-reveal .7s cubic-bezier(.22,1,.36,1) both}
+.text-reveal-2{animation:text-reveal .7s .15s cubic-bezier(.22,1,.36,1) both}
+@keyframes shake-err{0%,100%{transform:none}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
+.shake-err{animation:shake-err .45s ease both;border-color:var(--danger)!important}
+@keyframes success-pop{0%{transform:scale(.4);filter:blur(8px);opacity:0}60%{transform:scale(1.15)}100%{transform:scale(1);filter:none;opacity:1}}
+.success-pop{animation:success-pop .55s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes shimmer-text{to{background-position:-200% 0}}
+.shimmer-text{background:linear-gradient(100deg,var(--dim) 40%,var(--accent) 50%,var(--dim) 60%);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shimmer-text 1.6s linear infinite}
+.card-hover{transition:transform .35s cubic-bezier(.34,1.56,.64,1),box-shadow .35s}
+.card-hover:hover{transform:translateY(-3px);box-shadow:0 14px 34px rgba(17,97,73,.14)}
+.learn-arrow{display:inline-block;transition:transform .3s cubic-bezier(.34,1.56,.64,1)}
+a:hover .learn-arrow,button:hover .learn-arrow{transform:translateX(4px) rotate(-8deg)}
+input[type=checkbox]{accent-color:var(--accent);transition:transform .2s}
+input[type=checkbox]:checked{transform:scale(1.15)}
+.tilt{transition:transform .3s ease}
+.tilt:hover{transform:perspective(700px) rotateX(3deg) rotateY(-3deg)}
+@media (prefers-reduced-motion:reduce){.num-pop,.text-reveal,.text-reveal-2,.shake-err,.success-pop,.shimmer-text{animation:none}}
