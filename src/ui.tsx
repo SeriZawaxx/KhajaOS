@@ -134,7 +134,7 @@ export function MomoIcon({ className = "" }: { className?: string }) {
 }
 
 export const sortByName = <T extends { name: string }>(rows: T[]): T[] => [...rows].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-export const APP_VERSION = "v1.8.3";
+export const APP_VERSION = "v1.8.4";
 export function LogoMark({ size = 36 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" role="img" aria-label="KhajaOS logo" className="shrink-0">

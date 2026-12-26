@@ -169,7 +169,7 @@ details > summary { cursor: pointer; }
 .no-scrollbar{scrollbar-width:none}.no-scrollbar::-webkit-scrollbar{display:none}
 
 /* v1.5.0 design polish (17-tips reel, applicable subset) */
-html,body{overflow-x:hidden;max-width:100vw}
+html,body{overflow-x:clip}body{overflow-y:auto}
 body{font-feature-settings:"zero" 1}
 .btn,button{white-space:nowrap}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
