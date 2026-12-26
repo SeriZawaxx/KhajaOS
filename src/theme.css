@@ -66,7 +66,7 @@ body { font-family: var(--font-sans); background: var(--bg); color: var(--text);
 
 /* ---- Smooth UI ---- */
 html { scroll-behavior: smooth; -webkit-tap-highlight-color: transparent; }
-body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; overscroll-behavior-y: none; }
+body { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
 ::selection { background: var(--mint); color: var(--accent-dark); }
 * { scrollbar-width: thin; scrollbar-color: #C9DCD2 transparent; }
 *::-webkit-scrollbar { width: 6px; height: 6px; }
@@ -169,7 +169,7 @@ details > summary { cursor: pointer; }
 .no-scrollbar{scrollbar-width:none}.no-scrollbar::-webkit-scrollbar{display:none}
 
 /* v1.5.0 design polish (17-tips reel, applicable subset) */
-html,body{overflow-x:clip}body{overflow-y:auto}
+
 body{font-feature-settings:"zero" 1}
 .btn,button{white-space:nowrap}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
